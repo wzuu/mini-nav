@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "一平方公里的王国",
+  "description": "一座会呼吸的微缩海岛，让岛上的居民带你前往常用网站。",
+  "version": "1.1.0",
+  "chrome_url_overrides": { "newtab": "index.html" }
+}
