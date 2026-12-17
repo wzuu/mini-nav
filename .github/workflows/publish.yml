@@ -1,0 +1,54 @@
+name: Publish
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'screenshots/**', 'output/**']
+  workflow_dispatch:
+
+concurrency: publish
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: downloads
+          path: |
+            output/一平方公里的王国.html
+            output/islet-newtab.zip
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: github-pages
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: downloads
+      - uses: actions/deploy-pages@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mv 一平方公里的王国.html islet.html
+          gh release create "build-$GITHUB_RUN_NUMBER" islet.html islet-newtab.zip \
+            --target "$GITHUB_SHA" --title "一平方公里的王国 · ${GITHUB_SHA:0:7}" --generate-notes --latest
