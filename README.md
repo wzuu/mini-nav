@@ -2,7 +2,7 @@
 
 默认开放麦穗岛的 Three.js 微缩海岛导航首页。村民就是网站书签。模型、动画、图标、材质和交互音都随应用提供，打开场景不需要远程资源。
 
-[在线试用](https://wzuu.github.io/miniature-model-navigation/) · [下载离线网页](https://github.com/wzuu/miniature-model-navigation/raw/refs/heads/main/output/一平方公里的王国.html) · [下载新标签页扩展](https://github.com/wzuu/miniature-model-navigation/raw/refs/heads/main/output/islet-newtab.zip)
+[在线试用](https://wzuu.github.io/miniature-model-navigation/) · [下载离线网页](https://github.com/wzuu/miniature-model-navigation/releases/latest/download/islet.html) · [下载新标签页扩展](https://github.com/wzuu/miniature-model-navigation/releases/latest/download/islet-newtab.zip)
 
 ![麦穗岛首页，点击村民访问常用网站](screenshots/home.jpg)
 
@@ -26,7 +26,7 @@
 
 ## 直接使用
 
-- 双击打开 `output/一平方公里的王国.html`。也可以将浏览器打开后的本地文件地址设为启动页。单文件版无需安装 Node.js。
+- 双击打开下载的 `islet.html`。也可以将浏览器打开后的本地文件地址设为启动页。单文件版无需安装 Node.js。
 - 将海岛作为 Chrome 或 Edge 的新标签页时，打开 `chrome://extensions/` 或 `edge://extensions/`，开启开发者模式，点「加载已解压的扩展程序」，选择本项目的 `dist` 目录。若使用 ZIP，请先解压，再选择含有 `manifest.json` 的目录。加载后请保留该目录。
 - 在普通网站上使用时，将整个 `dist` 目录静态托管，打开对应的首页地址。请使用支持 WebGL 2 的浏览器并开启硬件加速。
 
@@ -66,7 +66,9 @@ npm run build
 npm run preview
 ```
 
-开发和预览是两个独立的本地服务，地址以各自终端显示为准。构建先执行 TypeScript 检查，再生成网页及扩展目录 `dist` 和离线文件 `output/一平方公里的王国.html`。
+开发和预览是两个独立的本地服务，地址以各自终端显示为准。`npm run build` 先执行 TypeScript 检查，再从同一份 `dist` 生成离线网页 `output/一平方公里的王国.html` 和扩展包 `output/islet-newtab.zip`。
+
+推送代码到 `main` 后，[发布工作流](.github/workflows/publish.yml) 自动部署 GitHub Pages，并将离线网页和扩展包上传到 [Releases](https://github.com/wzuu/miniature-model-navigation/releases)。构建产物无需提交。只改 README、截图或 output 目录时跳过发布。
 
 | 路径 | 负责内容 |
 | --- | --- |
