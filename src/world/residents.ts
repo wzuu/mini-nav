@@ -1,3 +1,4 @@
+import { Toss } from './toss'
 import * as T from 'three'
 import { createPerson } from './person'
 import type { Resident, Area } from '../bookmarks'
@@ -119,6 +120,8 @@ function walker(data: Resident, curve: T.SplineCurve, progress: number, index: n
     progress,
     direction,
     dist: curve.getLength(),
+    toss: undefined as Toss | undefined,
+    placed: false,
     walk: 0,
     turn: 0,
     timer: landing ? 2.45 : index % 3 === 0 ? 0.1 : 1 + index * 0.24,
@@ -135,8 +138,33 @@ function walker(data: Resident, curve: T.SplineCurve, progress: number, index: n
   return w
 }
 type Walker = ReturnType<typeof walker>
-export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
+export function createResidents(
+  scene: T.Group,
+  camera: T.OrthographicCamera,
+  prepareShadows: (root: T.Object3D) => void,
+) {
   const all = new Map<string, Walker>()
+  const home = new T.Vector2()
+  const pivot = new T.Vector3()
+  function grab(id: string, x: number, y: number, now: number) {
+    const p = all.get(id)
+    if (!p) return
+    const toss = new Toss(x, y, now)
+    p.toss = toss
+    p.root.traverse((part) => {
+      if (part instanceof T.Mesh) part.castShadow = false
+    })
+    return toss
+  }
+  function land(p: Walker) {
+    p.toss = undefined
+    p.root.position.set(0, 0, 0)
+    p.root.rotation.z = 0
+    p.root.traverse((part) => {
+      if (part instanceof T.Mesh) part.castShadow = true
+    })
+    p.shadow.visible = true
+  }
   let active = '',
     unit = 1,
     selected = '',
@@ -185,6 +213,7 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
       }
       const person = walker(p, curve, progress, i, p.id === added)
       all.set(p.id, person)
+      prepareShadows(person.wrapper)
       scene.add(person.wrapper)
     }
   }
@@ -196,7 +225,7 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
       const hovering = data.id === active || data.id === selected
       p.age += dt
       let move = false
-      if (!hovering) {
+      if (!hovering && !p.toss) {
         p.timer -= dt
         if (p.timer <= 0) {
           p.walking = !p.walking
@@ -206,12 +235,15 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
         if (p.walking) {
           const u = clamp(p.progress + (p.speed * p.direction * dt) / p.dist)
           curve.getPointAt(u, next)
-          const blocking = Array.from(all.values()).some(
-            (w) =>
-              w !== p &&
-              w.curr.distanceToSquared(next) < 0.67 ** 2 &&
-              w.curr.distanceToSquared(next) < w.curr.distanceToSquared(curr),
-          )
+          let blocking = false
+          for (const w of all.values()) {
+            if (w === p) continue
+            const distance = w.curr.distanceToSquared(next)
+            if (distance < 0.67 ** 2 && distance < w.curr.distanceToSquared(curr)) {
+              blocking = true
+              break
+            }
+          }
           if (blocking || u === 0 || u === 1) {
             p.direction *= -1
             p.walking = false
@@ -224,23 +256,25 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
           }
         }
       }
-      const face = hovering ? Math.atan2(camera.position.x, camera.position.z) : move ? p.turn : p.look
+      const face = hovering || p.toss ? Math.atan2(camera.position.x, camera.position.z) : move ? p.turn : p.look
       root.rotation.y +=
         Math.atan2(Math.sin(face - root.rotation.y), Math.cos(face - root.rotation.y)) *
         (1 - Math.exp(-7 * dt))
       p.walk = T.MathUtils.damp(p.walk, +move, 11, dt)
-      p.animate(time, p.walk)
-      const x = curr.x,
-        z = curr.y
-      wrapper.position.set(x, foot(x, z), z)
-      p.shadow.rotation.z = Math.atan((foot(x + 0.06, z) - foot(x - 0.06, z)) / 0.12)
-      p.shadow.rotation.x = -Math.atan((foot(x, z + 0.06) - foot(x, z - 0.06)) / 0.12)
-      p.shadow.position.y = 0.024
+      if (move || !p.placed) {
+        p.placed = true
+        const x = curr.x,
+          z = curr.y
+        wrapper.position.set(x, foot(x, z), z)
+        p.shadow.rotation.z = Math.atan((foot(x + 0.06, z) - foot(x - 0.06, z)) / 0.12)
+        p.shadow.rotation.x = -Math.atan((foot(x, z + 0.06) - foot(x, z - 0.06)) / 0.12)
+        p.shadow.position.y = 0.024
+      }
       const landing = 1 - smooth(0.03, 0.46, p.age)
       root.position.y = landing * 0.84 + 0.085 * Math.sin(Math.PI * smooth(0.46, 0.79, p.age))
-      p.scale = T.MathUtils.damp(p.scale, hovering ? 1.16 : 1, 12, dt)
+      p.scale = T.MathUtils.damp(p.scale, p.toss ? 1 + 0.42 * p.toss.lift : hovering ? 1.16 : 1, 12, dt)
       root.scale.setScalar(p.scale * (1 - 0.18 * landing))
-      if (!quiet && (hovering || (!active && p.age < 1.6))) {
+      if (!p.toss && !quiet && (hovering || (!active && p.age < 1.6))) {
         ring.visible = true
         ring.position.copy(wrapper.position)
         ring.position.y += 0.031
@@ -252,6 +286,29 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
       p.screen.project(camera)
       p.screen.x = ((p.screen.x + 1) * innerWidth) / 2
       p.screen.y = ((1 - p.screen.y) * innerHeight) / 2
+      const toss = p.toss
+      if (toss) {
+        home.set(p.screen.x, p.screen.y)
+        if (toss.step(dt, unit, home)) land(p)
+        else {
+          const { lift, roll, squash } = toss
+          p.shadow.visible = lift < 0.08
+          root.rotation.z = roll
+          root.scale.y *= 1 - 0.14 * squash
+          root.scale.x *= 1 + 0.07 * squash
+          // Keep the pivot at chest height and in front of island occluders.
+          pivot.set(0, 0.56 * p.scale, 0).applyQuaternion(root.quaternion)
+          const front = 2 * (34 - camera.near) / (camera.far - camera.near) - 1
+          root.position
+            .set(2 * home.x / innerWidth - 1, 1 - 2 * home.y / innerHeight, T.MathUtils.lerp(p.screen.z, front, lift))
+            .unproject(camera)
+            .sub(scene.position)
+            .sub(wrapper.position)
+            .sub(pivot)
+          p.screen.set(home.x, home.y + unit * 0.07 * squash, p.screen.z)
+        }
+      }
+      p.animate(time, p.walk, toss?.lift, toss?.roll, toss?.squash)
     }
   }
   function hit(x: number, y: number, touch = false) {
@@ -271,6 +328,10 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
   return {
     sync,
     update,
+    grab,
+    landAll() {
+      for (const p of all.values()) if (p.toss) land(p)
+    },
     hit,
     hide(value: boolean) {
       quiet = value
@@ -283,7 +344,7 @@ export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
     },
     anchor(id: string) {
       const p = all.get(id)
-      return p ? { x: p.screen.x, y: p.screen.y - unit * 0.69 - 11, unit } : null
+      return p ? { x: p.screen.x, y: p.screen.y - unit * 0.69 - 11, unit, toss: p.toss } : null
     },
   }
 }

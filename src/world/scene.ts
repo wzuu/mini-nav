@@ -1,3 +1,5 @@
+import type { Quality } from '../preferences'
+import { setupSunShadow } from './shadows'
 import * as T from 'three'
 import { batchStatic, sunMix, v } from './base'
 import { sea } from './sea'
@@ -30,7 +32,13 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   sun.position.set(-8, 13, 6)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 11, bottom: -11, near: 0.1, far: 44 })
-  sun.shadow.mapSize.set(2048, 2048)
+  const profiles = {
+    high: { scale: 1, shadows: 2048, interval: 0.064 },
+    balanced: { scale: 0.85, shadows: 1024, interval: 0.1 },
+    smooth: { scale: 0.65, shadows: 512, interval: 0.16 },
+  }
+  let quality: Quality = 'high'
+  sun.shadow.mapSize.set(profiles.high.shadows, profiles.high.shadows)
   sun.shadow.bias = -0.00032
   sun.shadow.normalBias = 0.023
   sun.shadow.radius = 3
@@ -40,6 +48,8 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   let quiet = false
   const render = createLens(renderer, camera)
   const atmosphere = weather(scene)
+  const prepareShadows = setupSunShadow(sun)
+  prepareShadows(scene)
   function build(id: number) {
     shadeSpots.length = 0
     const root = new T.Group()
@@ -70,8 +80,8 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     if (chimneys.length) root.add(chimneySmoke(chimneys))
     root.add(makeGround(id))
     root.visible = false
-    scene.add(root)
-    const people = createResidents(root, camera)
+    prepareShadows(root)
+    const people = createResidents(root, camera, prepareShadows)
     people.hide(quiet)
     return { root, people, boat: pier.boat, id, update: (t: number, s: number) => animations.forEach((f) => f(t, s)) }
   }
@@ -89,6 +99,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     held = false,
     elapsed = 0,
     origin = 0
+  scene.add(active.root)
   const water = seaPlane.material.uniforms
   const tones = [
     [1, 1, 1],
@@ -105,7 +116,9 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     return raycaster.intersectObject(active.boat, true).length !== 0
   }
   function finish() {
+    renderer.shadowMap.needsUpdate = true
     active.root.visible = other.root.visible = false
+    scene.remove(goal === 1 ? active.root : other.root)
     if (goal === 1) active = other
     other = active
     progress = goal = 0
@@ -114,8 +127,11 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   function slide(id: number, direction: number, fraction?: number) {
     if (!held && goal === 1 && other.id !== id) finish()
     if (other.id !== id) {
-      other.root.visible = false
+      // Hidden children still participate in Three's matrix traversal.
+      if (other !== active) scene.remove(other.root)
+      active.people.landAll()
       other = get(id)
+      if (other !== active) scene.add(other.root)
       other.people.sync(readPeople(id))
       progress = 0
     }
@@ -150,13 +166,31 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   }
   let period: Period = 'day'
   let theme: Theme = 'autumn'
+  function climateTargets() {
+    return {
+      night: +(period === 'night'),
+      dawn: +(period === 'dawn'),
+      rain: theme === 'storm' ? 1 : theme === 'rain' ? 0.56 : 0,
+      storm: +(theme === 'storm'),
+      mist: +(theme === 'mist'),
+      overcast:
+        theme === 'storm'
+          ? 1
+          : theme === 'rain'
+            ? 0.84
+            : theme === 'cloud'
+              ? 0.65
+              : theme === 'mist'
+                ? 0.38
+                : 0,
+    }
+  }
+  let targets = climateTargets()
+  const channels = Object.keys(targets) as (keyof typeof targets)[]
   const view = { yaw: 0, pitch: 0.595, zoom: 1 }
   const look = v(0, 0.92, 0)
   let basePitch = 0.595,
     baseZoom = 1
-  let sampled = 0,
-    frameSeconds = 0,
-    scale = 1
   function resize() {
     const w = innerWidth,
       h = innerHeight
@@ -175,14 +209,22 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     camera.top = height / 2
     camera.bottom = -height / 2
     camera.updateProjectionMatrix()
-    sampled = 0
-    frameSeconds = 0
-    scale = 1
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(2800000 / (w * h))))
-    renderer.setSize(w, h)
+    const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(2800000 / (w * h)))
+    renderer.setDrawingBufferSize(w, h, ratio * profiles[quality].scale)
+    canvas.style.width = w + 'px'
+    canvas.style.height = h + 'px'
   }
   window.addEventListener('resize', resize)
   resize()
+  const snowSun = new T.Color('#fff9f9')
+  const duskSun = new T.Color('#ff9f51')
+  const snowSky = new T.Color('#d5e7ff')
+  const duskSky = new T.Color('#ffd3db')
+  const dawnSun = new T.Color('#ffb87d')
+  const nightSun = new T.Color('#7caaff')
+  const cloudSky = new T.Color('#accde8')
+  const nightSky = new T.Color('#7898df')
+  const direction = new T.Vector3()
   let time = 0,
     prev = performance.now(),
     nextShadow = 0
@@ -191,47 +233,20 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     prev = now
     if (document.hidden) return
     time += dt
-    // Sample after warm-up, then lower the buffer resolution on slower GPUs.
-    // The logical viewport and all hit targets stay at their native CSS size.
-    if (sampled < 62 && time > 1) {
-      frameSeconds += dt
-      sampled++
-      if (sampled === 62 && frameSeconds > 2.65) {
-        scale = Math.max(0.78, Math.sqrt(2.24 / frameSeconds))
-        renderer.setPixelRatio(renderer.getPixelRatio() * scale)
-      }
-    }
     const { snow, evening } = sunMix
     sunMix.time.value = time
     snow.value = T.MathUtils.damp(snow.value, Number(theme === 'snow'), 3.5, dt)
     evening.value = T.MathUtils.damp(evening.value, Number(period === 'dusk'), 3.5, dt)
     const s = snow.value,
       e = evening.value
-    sun.color.set('#fff0d8').lerp(new T.Color('#fff9f9'), s).lerp(new T.Color('#ff9f51'), e)
-    sky.color.set('#e5f1ff').lerp(new T.Color('#d5e7ff'), s).lerp(new T.Color('#ffd3db'), e)
+    sun.color.set('#fff0d8').lerp(snowSun, s).lerp(duskSun, e)
+    sky.color.set('#e5f1ff').lerp(snowSky, s).lerp(duskSky, e)
     sky.intensity = 1.46 - e * 0.42 + s * 0.38
     sun.intensity = 2.78 + e * 1.6 - s * 0.86
     sun.position.set(-10, 11 - 5.5 * e, 4 - 13 * e)
     bounce.intensity = 0.48 + 0.34 * e
 
-    const targets = {
-      night: +(period === 'night'),
-      dawn: +(period === 'dawn'),
-      rain: theme === 'storm' ? 1 : theme === 'rain' ? 0.56 : 0,
-      storm: +(theme === 'storm'),
-      mist: +(theme === 'mist'),
-      overcast:
-        theme === 'storm'
-          ? 1
-          : theme === 'rain'
-            ? 0.84
-            : theme === 'cloud'
-              ? 0.65
-              : theme === 'mist'
-                ? 0.38
-                : 0,
-    }
-    for (const key of Object.keys(targets) as (keyof typeof targets)[]) {
+    for (const key of channels) {
       const u = sunMix[key]
       u.value = T.MathUtils.damp(u.value, targets[key], 3, dt)
     }
@@ -239,8 +254,8 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       d = sunMix.dawn.value,
       c = sunMix.overcast.value
     sun.intensity *= (1 - 0.81 * c) * (1 - 0.54 * n)
-    sun.color.lerp(new T.Color('#ffb87d'), d).lerp(new T.Color('#7caaff'), n)
-    sky.color.lerp(new T.Color('#accde8'), c).lerp(new T.Color('#7898df'), n)
+    sun.color.lerp(dawnSun, d).lerp(nightSun, n)
+    sky.color.lerp(cloudSky, c).lerp(nightSky, n)
     sky.intensity *= 1 - 0.08 * n
     sun.position.x += 20 * d
     sun.position.y -= 4 * d
@@ -252,7 +267,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     camera.position
       .copy(look)
       .add(
-        v(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(
+        direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(
           44,
         ),
       )
@@ -266,9 +281,9 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     atmosphere(time)
     if (time >= nextShadow) {
       renderer.shadowMap.needsUpdate = true
-      nextShadow = time + 0.064
+      nextShadow = time + profiles[quality].interval
     }
-    render(scene)
+    render(scene, quality)
   }
   renderer.setAnimationLoop(frame)
   return {
@@ -294,9 +309,19 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       }
     },
     moving: () => other !== active,
+    setQuality(value: Quality) {
+      if (value === quality) return
+      quality = value
+      const size = profiles[value].shadows
+      sun.shadow.mapSize.set(size, size)
+      sun.shadow.map!.setSize(size, size)
+      nextShadow = 0
+      resize()
+    },
     setTheme(t: Theme, p: Period) {
       period = p
       theme = t
+      targets = climateTargets()
     },
   }
 }

@@ -47,12 +47,13 @@ class Pieces {
     yaw = 0,
     n = 10,
   ) {
-    const g = new THREE.SphereGeometry(1, n, Math.ceil(n * 0.65))
+    const segments = Math.min(n, Math.max(w, h, d) < 0.08 ? 6 : 12)
+    const g = new THREE.SphereGeometry(1, segments, Math.ceil(segments * 0.65))
     g.scale(w, h, d).rotateZ(roll).rotateY(yaw)
     this.add(g, paint, x, y, z)
   }
 
-  profile(paint: Paint, rings: [number, number][], depth = 0.91, x = 0, z = 0, n = 16) {
+  profile(paint: Paint, rings: [number, number][], depth = 0.91, x = 0, z = 0, n = 12) {
     const path = rings.map(([radius, y]) => new THREE.Vector2(radius, y))
     this.add(new THREE.LatheGeometry(path, n).scale(1, 1, depth), paint, x, 0, z)
   }
@@ -463,7 +464,7 @@ export function createPerson(config: Costume) {
   })
 
   const phase = Math.random() * 2 * Math.PI
-  function animate(time: number, walk: number) {
+  function animate(time: number, walk: number, liftOff = 0, roll = 0, squash = 0) {
     const t = time + phase
     const stride = 9.2 * time + phase
     const swing = walk * Math.sin(stride)
@@ -472,19 +473,26 @@ export function createPerson(config: Costume) {
     body.position.y = 0.35 + 0.004 * breath + 0.014 * lift * lift
     body.rotation.z = 0.012 * Math.sin(1.6 * t) + 0.038 * swing
     body.rotation.y = 0.095 * swing
+    body.position.y -= 0.055 * squash
+    body.rotation.z -= 0.18 * roll
     // Look up slightly toward the camera. The idle head turn is independent of the gait.
     head.rotation.x = -0.208 + 0.025 * Math.sin(t * 2.2) + 0.018 * lift
     head.rotation.y = 0.19 * Math.sin(t * 1.1) - 0.081 * swing
     head.rotation.z = 0.043 * Math.cos(t * 1.47) - 0.022 * swing
-    eyes.scale.y = Math.min(1, 0.08 + 14 * Math.abs((t % 4.1) - 2))
+    head.rotation.z -= roll * 0.34
+    head.rotation.x -= liftOff * 0.18
+    eyes.scale.y = liftOff > 0.3 ? 1.16 : Math.min(1, 0.08 + 14 * Math.abs((t % 4.1) - 2))
     for (const { leg, arm, loaded, s } of limbs) {
-      leg.rotation.x = -0.52 * s * swing
+      const kick = Math.sin(t * 14 + s * 1.55)
+      leg.rotation.x = -0.52 * s * swing + liftOff * (0.48 * kick - 0.24)
+      leg.rotation.z = s * (liftOff * (0.28 + 0.15 * kick) + 0.22 * squash)
       // Compensate for the support height of a rolling ellipsoid shoe.
       const sin = Math.sin(leg.rotation.x)
       const cos = Math.cos(leg.rotation.x)
       const ground = 0.152 * cos + 0.024 * sin + Math.hypot(0.058 * cos, 0.109 * sin)
       leg.position.y = ground + 0.038 * Math.max(0, s * lift)
-      arm.rotation.x = (loaded ? 0.035 : 0.49) * s * swing + 0.022 * breath
+      arm.rotation.z = s * liftOff * (1.72 + 0.42 * Math.sin(t * 12 + s)) - roll * 0.3
+      arm.rotation.x = -0.2 * liftOff + (loaded ? 0.035 : 0.49) * s * swing + 0.022 * breath
     }
   }
   animate(0, 0)

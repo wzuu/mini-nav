@@ -1,5 +1,5 @@
 import { islands } from './islands'
-import { adjacentIsland, enabledIslands, preferences, searchURL } from './preferences'
+import { adjacentIsland, enabledIslands, preferences, searchURL, type Quality } from './preferences'
 import {
   createElement,
   Settings,
@@ -95,6 +95,7 @@ export function createUI(options: {
   travel: (n: number) => void
   data: () => Resident[]
   change: (data: Resident[], added?: string) => void
+  quality: (quality: Quality) => void
   season: (theme: Theme, period: Period) => void
   tone: (frequency?: number) => void
   mute: (enabled: boolean) => void
@@ -536,7 +537,7 @@ export function createUI(options: {
       modal.close()
       options.travel(0)
     } else mark()
-  })
+  }, options.quality)
   return {
     form,
     showTip,

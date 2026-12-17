@@ -227,6 +227,9 @@ function wheat() {
   return [m, lower]
 }
 function plants(b: Batch) {
+  // At homepage scale these leaves and blossoms span only a few pixels.
+  const leaf = new T.OctahedronGeometry()
+  const stem = new T.CylinderGeometry(1, 1, 1, 4, 1, true)
   const flowers = ['#fff7dd', '#fff8e4', '#ffcb13', '#fc5321', '#fffaff', '#ffa62a']
   const greens = ['#69a433', '#86b035', '#549034', '#589444', '#84ae29', '#b2c638']
   function sprig(x: number, z: number, y: number, f: number, bloom = false) {
@@ -235,7 +238,7 @@ function plants(b: Batch) {
     for (let j = 0; j < 3; j++) {
       const a = theta + j * 2.1
       b.put(
-        'detail',
+        leaf,
         pick(greens),
         x + Math.sin(a) * 0.047 * f,
         y + 0.35 * h,
@@ -250,10 +253,10 @@ function plants(b: Batch) {
       )
     }
     if (!bloom) return
-    b.put('tube', '#749634', x, y + h * 0.5, z, 0.011, h, 0.011)
+    b.put(stem, '#749634', x, y + h * 0.5, z, 0.011, h, 0.011)
     const col = pick(flowers)
-    b.put('rock', col, x, y + h, z, 0.065 * f, 0.041 * f, 0.063 * f, rand(), 0.4 * rand(), 0, 0.12)
-    b.put('detail', '#ffac19', x, y + h + 0.031 * f, z + 0.012 * f, 0.03 * f, 0.021 * f, 0.032 * f)
+    b.put('detail', col, x, y + h, z, 0.065 * f, 0.041 * f, 0.063 * f, rand(), 0.4 * rand(), 0, 0.12)
+    b.put(leaf, '#ffac19', x, y + h + 0.031 * f, z + 0.012 * f, 0.03 * f, 0.021 * f, 0.032 * f)
   }
   function bush(x: number, z: number, w: number) {
     const y = ground(x, z)
@@ -314,7 +317,7 @@ function plants(b: Batch) {
     if (rand() < 0.166) {
       const size = 0.032 + rand() ** 3 * 0.149
       b.put(
-        'rock',
+        'detail',
         pick(['#c8af83', '#a39573', '#bda680']),
         x,
         y,
@@ -339,7 +342,7 @@ function plants(b: Batch) {
     if (!isPath(x, z, -0.022)) continue
     const r = rand() ** 3 * 0.083 + 0.022
     b.put(
-      'rock',
+      'detail',
       pick(['#ffe4a0', '#cd9555', '#f8d790', '#e4ac64']),
       x,
       ground(x, z) + 0.009,

@@ -1,3 +1,4 @@
+import type { Toss } from './world/toss'
 import { lastIsland } from './islands'
 import './style.css'
 import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
@@ -7,7 +8,7 @@ import { createUI, el } from './chrome'
 
 let island = lastIsland(enabledIslands())
 const canvas = el<HTMLCanvasElement>('#island')
-const webgl = canvas.getContext('webgl2', { alpha: false, antialias: false })
+const webgl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' })
 // If hardware acceleration is unavailable the bookmarks and search still work.
 const world = webgl
   ? createWorld(canvas, island)
@@ -16,12 +17,14 @@ const world = webgl
       people: {
         sync: () => {},
         hit: () => undefined,
+        grab: () => undefined,
         focus: () => {},
         select: () => {},
         anchor: () => null,
       },
       hidePeople: () => {},
       setTheme: () => {},
+      setQuality: () => {},
       slide: () => {},
       cancelSlide: () => {},
       moving: () => false,
@@ -111,7 +114,7 @@ function change(data: Resident[], added = '') {
 }
 function travel(n: number, dir?: number) {
   if (!enabledIslands().includes(n)) return
-  if (axis === 'slide' && dir === undefined) abortSwipe()
+  if (dir === undefined && pressed.size) cancelGesture()
   ui.clear()
   el('#nextBoat').hidden = true
   if (n === island) {
@@ -133,6 +136,7 @@ const ui = createUI({
   current: () => island,
   data: () => residents,
   change,
+  quality: world.setQuality,
   season: world.setTheme,
   quiet: world.hidePeople,
   tone,
@@ -174,8 +178,32 @@ function abortSwipe() {
   axis = ''
   delta = 0
 }
-let previousDistance = 0,
-  longPress = 0
+let previousDistance = 0
+let held: Toss | undefined
+let pressedAt = 0
+let holdTimer = 0
+function liftResident() {
+  if (!down || axis || pressed.size !== 1) return
+  held = world.people.grab(down.id, start.x, start.y, pressedAt)
+  if (!held) return
+  axis = 'grab'
+  highlight()
+  canvas.classList.add('dragging')
+}
+function releaseResident(cancel: boolean) {
+  clearTimeout(holdTimer)
+  held?.release(performance.now(), cancel)
+  held = undefined
+}
+function cancelGesture() {
+  releaseResident(true)
+  abortSwipe()
+  pressed.clear()
+  previousDistance = 0
+  down = undefined
+  highlight()
+  canvas.classList.remove('dragging')
+}
 function distance() {
   const [a, b] = [...pressed.values()]
   return Math.hypot(a.x - b.x, a.y - b.y)
@@ -199,10 +227,10 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId)
   if (pressed.size > 1) {
     dragging = true
+    releaseResident(true)
     abortSwipe()
     previousDistance = distance()
     highlight()
-    clearTimeout(longPress)
     return
   }
   start = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }
@@ -213,13 +241,8 @@ canvas.addEventListener('pointerdown', (e) => {
   down = ui.quiet() ? undefined : hit(e)
   if (down) {
     highlight(down)
-    if (e.pointerType === 'touch')
-      longPress = window.setTimeout(() => {
-        if (down && !dragging) {
-          dragging = true
-          ui.form(down)
-        }
-      }, 570)
+    pressedAt = performance.now()
+    if (!axis) holdTimer = window.setTimeout(liftResident, 210)
   }
 })
 canvas.addEventListener('pointermove', (e) => {
@@ -251,7 +274,12 @@ canvas.addEventListener('pointermove', (e) => {
     dy = y - start.y
   if (previousDistance > 0 || (Math.hypot(dx, dy) < 6 && !dragging)) return
   dragging = true
-  clearTimeout(longPress)
+  clearTimeout(holdTimer)
+  if (down && !axis) liftResident()
+  if (held) {
+    held.drag(x, y, performance.now())
+    return
+  }
   canvas.classList.add('dragging')
   highlight()
   if (!axis) axis = Math.abs(dx) > Math.abs(dy) ? (enabledIslands().length > 1 ? 'slide' : 'rotate') : 'tilt'
@@ -272,19 +300,32 @@ canvas.addEventListener('pointerleave', () => {
   el('#nextBoat').hidden = true
   if (!pressed.size) highlight()
 })
-canvas.addEventListener('pointercancel', () => {
-  abortSwipe()
-  pressed.clear()
-  previousDistance = 0
-  clearTimeout(longPress)
-  highlight()
-  canvas.classList.remove('dragging')
+// Canvas taps are handled by pointerup. A synthesized click after touchend
+// could otherwise hit the edit dialog opened by a stationary long press.
+canvas.addEventListener('touchend', (e) => {
+  if (e.cancelable) e.preventDefault()
+}, { passive: false })
+canvas.addEventListener('pointercancel', cancelGesture)
+canvas.addEventListener('lostpointercapture', (e) => {
+  if (pressed.has(e.pointerId)) cancelGesture()
+})
+window.addEventListener('blur', cancelGesture)
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && pressed.size) cancelGesture()
 })
 canvas.addEventListener('pointerup', (e) => {
   if (!pressed.delete(e.pointerId) || pressed.size) return
   previousDistance = 0
-  clearTimeout(longPress)
+  clearTimeout(holdTimer)
   canvas.classList.remove('dragging')
+  if (held) {
+    const edit = e.pointerType === 'touch' && !dragging && performance.now() - pressedAt >= 570
+    releaseResident(!dragging)
+    axis = ''
+    if (edit && down && !ui.blocked()) ui.form(down)
+    else if (dragging) tone(525)
+    return
+  }
   if (axis === 'slide') {
     const dir = delta < 0 ? 1 : -1
     if (Math.abs(delta) > Math.min(innerWidth * 0.16, 112)) travel(adjacentIsland(island, dir), dir)
@@ -315,7 +356,7 @@ canvas.addEventListener('pointerup', (e) => {
 })
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault()
-  clearTimeout(longPress)
+  if (held || (e instanceof PointerEvent && e.pointerType === 'touch')) return
   if (world.moving() || ui.blocked() || ui.quiet() || (dragging && pressed.size)) return
   const p = hit(e)
   if (p) ui.form(p)
@@ -324,7 +365,7 @@ canvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault()
-    if (!ui.blocked()) {
+    if (!ui.blocked() && !held) {
       highlight()
       zoom(Math.exp(-e.deltaY * 0.00075))
     }
@@ -336,41 +377,55 @@ window.addEventListener('storage', (e) => {
   if (e.key === 'islet.labels') el('#ui').dataset.labels = e.newValue || 'on'
 })
 const labels = el('#labels')
+// Width changes only with text, fonts or responsive styles. Reading offsetWidth
+// after writing transforms every frame forces a synchronous layout.
+const widths = new WeakMap<Element, number>()
+const transforms = new WeakMap<Element, string>()
+const measure = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    const width = entry.borderBoxSize[0]?.inlineSize ?? (entry.target as HTMLElement).offsetWidth
+    if (width) widths.set(entry.target, Math.round(width))
+  }
+})
 function track() {
-  labels.hidden = world.moving()
+  const moving = world.moving()
+  if (labels.hidden !== moving) labels.hidden = moving
   if (!labels.hidden && !document.hidden && !ui.quiet() && el('#ui').dataset.labels !== 'off') {
     if (previous !== residents) {
       previous = residents
+      measure.disconnect()
       labels.replaceChildren(
         ...residents.map((p) => {
           const span = document.createElement('span')
           span.textContent = p.nickname || p.name
+          measure.observe(span)
           return span
         }),
       )
     }
     const boxes: number[][] = []
-    const nodes = Array.from(labels.children) as HTMLElement[]
-    const widths = nodes.map((node) => node.offsetWidth || 60)
     const compact = innerWidth < 660
     const height = compact ? 17 : 21
     // Reserve room for faces when two villagers pass one another.
-    for (const p of residents) {
-      const a = world.people.anchor(p.id)
+    const anchors = residents.map((p) => world.people.anchor(p.id))
+    for (const a of anchors) {
       if (a) boxes.push([a.x, a.y + 11 + a.unit * 0.5 + height / 2, a.unit * 0.5])
     }
     residents.forEach((p, i) => {
       const node = labels.children[i] as HTMLElement,
-        a = world.people.anchor(p.id)
-      node.hidden = !a || p.id === hovering || p.id === announce
+        a = anchors[i]
+      const hidden = !a || p.id === hovering || p.id === announce
+      if (node.hidden !== hidden) node.hidden = hidden
       if (!a || node.hidden) return
-      const width = widths[i]
+      const width = widths.get(node) ?? 60
       let x = a.x,
         y = a.y + 10
       // Prefer a small horizontal displacement over stacking distant labels.
       for (let row = 0; row <= boxes.length; row++) {
-        const close = boxes.filter(([, v]) => Math.abs(v - y) < height)
+        // Most labels fit at their anchor. Only build candidates on collision.
         const space = (w: number) => (w + width) / 2 + 3
+        if (!boxes.some(([u, v, w]) => Math.abs(v - y) < height && Math.abs(a.x - u) < space(w))) break
+        const close = boxes.filter(([, v]) => Math.abs(v - y) < height)
         const options = [a.x, ...close.flatMap(([u, , w]) => [u - space(w), u + space(w)])]
         const best = options
           .filter(
@@ -385,9 +440,20 @@ function track() {
         }
         y -= height
       }
+      // Keep the nickname readable when a throw reaches the screen edges.
+      let motion = ''
+      if (a.toss) {
+        x = Math.max(width / 2 + 5, Math.min(innerWidth - width / 2 - 5, x))
+        y = Math.max(height + 6, y - a.unit * 0.14 * a.toss.lift)
+        motion = ' rotate(' + Math.round(-a.toss.roll * 11) + 'deg) scale(' + (1 + 0.12 * a.toss.squash) + ')'
+      }
       boxes.push([x, y, width])
-      node.style.transform =
-        'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
+      const transform =
+        'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)' + motion
+      if (transforms.get(node) !== transform) {
+        node.style.transform = transform
+        transforms.set(node, transform)
+      }
     })
   }
 

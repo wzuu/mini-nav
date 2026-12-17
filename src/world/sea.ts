@@ -1,40 +1,17 @@
 import * as T from 'three'
-import { random, sunMix, clamp, smooth } from './base'
-import { radial, beach, dock } from './terrain'
+import { inflateSync } from 'fflate'
+import { random, sunMix } from './base'
 
+// Vite packs the deterministic coast into both the extension and offline HTML.
+declare const __COAST__: string
+declare const __COAST_SIZE__: number
 function shoreline() {
-  const n = 512,
-    field = new Uint8Array(n * n * 4)
-  const { x: ox, z: oz, rot } = dock
-  const ca = Math.cos(rot),
-    sa = Math.sin(rot)
-  const reefs = [
-    [-7.45, 4.12, 0.51],
-    [-9.82, -0.76, 0.46],
-    [8.46, 3.46, 0.38],
-    [7.09, 4.44, 0.24],
-    [9.43, -2.44, 0.67],
-    [4.08, 6.34, 0.33],
-    [-4.33, 6.2, 0.22],
-  ]
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      const x = (j / n - 0.5) * 32,
-        z = (i / n - 0.5) * 32,
-        sand = beach(x, z),
-        k = 4 * (i * n + j)
-      const d = (radial(x, z) - 1.049) * 6.7 - sand * 0.17
-      const u = (x - ox) * ca - (z - oz) * sa,
-        w = (x - ox) * sa + (z - oz) * ca
-      const boat = Math.hypot((u - 1.72) * 1.61, w - 3.22) - 1.24
-      const pier = Math.max(Math.abs(u) - 0.74, Math.abs(w - 2) - 2)
-      let rock = 20
-      if (d > 0 && d < 5) for (const [a, b, r] of reefs) rock = Math.min(rock, Math.hypot(x - a, z - b) - r)
-      field[k] = clamp((d + 1) / 7) * 255
-      field[k + 1] = clamp((Math.min(boat, rock, pier + 0.06) + 1) / 3) * 255
-      field[k + 2] = clamp(sand * (1 - smooth(0, 2.1, d))) * 255
-      field[k + 3] = 255
-    }
+  const packed = atob(__COAST__)
+  const bytes = new Uint8Array(packed.length)
+  for (let i = 0; i < bytes.length; i++) bytes[i] = packed.charCodeAt(i)
+  const n = __COAST_SIZE__
+  const field = inflateSync(bytes, { out: new Uint8Array(n * n * 4) })
+  for (let i = 4; i < field.length; i++) field[i] += field[i - 4]
   const tex = new T.DataTexture(field, n, n, T.RGBAFormat)
   tex.magFilter = tex.minFilter = T.LinearFilter
   tex.needsUpdate = true
@@ -88,6 +65,7 @@ export function sea() {
     uniform vec2 first,second;
     uniform vec3 shapeA,shapeB,water;
     vec2 samplePoint(vec2 p,vec3 shape){
+      if(shape==vec3(0.,1.,0.)) return p;
       float dx=shape.x*cos(p.y*.92);
       float w=shape.y+shape.z*sin(p.y*.75);
       float x=p.x;
@@ -141,7 +119,17 @@ export function sea() {
       #include <colorspace_fragment>
     }`,
   })
-  const m = new T.Mesh(new T.PlaneGeometry(145, 145, 164, 164), mat)
+  // Keep the original wave spacing near land and stretch only the outer sea.
+  const plane = new T.PlaneGeometry(145, 145, 56, 56)
+  const pos = plane.attributes.position
+  const spacing = 145 / 164
+  function oceanAxis(i: number) {
+    const d = Math.abs(i)
+    return Math.sign(i) * (d <= 20 ? d * spacing : 20 * spacing + (d - 20) * (72.5 - 20 * spacing) / 8)
+  }
+  for (let i = 0; i < pos.count; i++)
+    pos.setXY(i, oceanAxis(i % 57 - 28), oceanAxis(28 - Math.floor(i / 57)))
+  const m = new T.Mesh(plane, mat)
   // Let early depth rejection skip shading the water under the island.
   m.renderOrder = 5
   m.rotation.x = -Math.PI / 2

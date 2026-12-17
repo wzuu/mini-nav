@@ -221,12 +221,12 @@ export function coastX(x: number, z: number, id: number) {
 export function makeGround(id = 0) {
   const g = new T.Group()
   const res = 196,
-    sides = 79
+    sides = 48
   const pos: number[] = [],
     uv: number[] = [],
     idx: number[] = []
   for (let i = 0; i <= sides; i++) {
-    const f = i / sides
+    const f = i === sides - 1 ? 0.987 : i / sides
     for (let k = 0; k < res; k++) {
       const a = (TAU * k) / res,
         [x, z] = coast(a, f)
@@ -294,7 +294,7 @@ export function makeGround(id = 0) {
     angle: number,
   ) => {
     b.put(
-      'rock',
+      Math.max(sx, sy, sz) < 0.32 ? 'detail' : 'rock',
       tint(col, 0.88 + 0.17 * rand()),
       x,
       y,
