@@ -283,7 +283,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       renderer.shadowMap.needsUpdate = true
       nextShadow = time + profiles[quality].interval
     }
-    render(scene, quality)
+    render(scene, quality, (goal === 1 ? other : active).people.tossed)
   }
   renderer.setAnimationLoop(frame)
   return {

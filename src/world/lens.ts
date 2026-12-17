@@ -14,6 +14,11 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     colorSpace: T.SRGBColorSpace,
   })
   const lightDepth = new T.DepthTexture(1, 1, T.UnsignedIntType)
+  const actors = new T.Scene()
+  actors.matrixWorldAutoUpdate = false
+  actors.overrideMaterial = new T.MeshDepthMaterial({ colorWrite: false })
+  const actorDepth = new T.DepthTexture(1, 1, T.UnsignedIntType)
+  const mask = new T.WebGLRenderTarget(1, 1, { depthTexture: actorDepth, format: T.RedFormat })
   const light = new T.WebGLRenderTarget(1, 1, { depthTexture: lightDepth, colorSpace: T.SRGBColorSpace })
   const drawDepth = nativeResolve ? null : createDepthPass(renderer, camera, depth)
   const scene = new T.Scene(),
@@ -24,6 +29,8 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     uniforms: {
       image: { value: target.texture },
       zbuffer: { value: depth },
+      actorDepth: { value: null as T.DepthTexture | null },
+      tossing: { value: false },
       size: { value: resolution },
       unit,
       detail: { value: 2 },
@@ -35,7 +42,8 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     `,
     fragmentShader: `
       varying vec2 at;
-      uniform sampler2D image,zbuffer;
+      uniform sampler2D image,zbuffer,actorDepth;
+      uniform bool tossing;
       uniform vec2 size;
       uniform int detail;
       uniform float unit, evening, snow, night, dawn, mist, overcast, storm, time;
@@ -67,6 +75,12 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
           }
         }
         col*=1.-min(.66,occlusion*(detail==2 ? .112 : .2464))*vec3(.87,.98,1.);
+        if(detail>0 && blur>.1){
+          if(tossing){
+            float actor=texelFetch(actorDepth,pixel,0).r;
+            if(actor<1. && actor*109.5<=z+.01) blur=0.;
+          }
+        }
         if(detail>0 && blur>.1){
           vec3 sum=vec3(0.);
           int taps=detail==2 ? 12 : 4;
@@ -114,7 +128,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
   quad.frustumCulled = false
   scene.add(quad)
   let current = target
-  return (world: T.Scene, quality: Quality) => {
+  return (world: T.Scene, quality: Quality, tossed: T.Object3D[]) => {
     const high = quality === 'high'
     const next = high ? target : light
     if (next !== current) {
@@ -130,6 +144,16 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     renderer.setRenderTarget(current)
     renderer.render(world, camera)
     if (high) drawDepth?.(world, resolution)
+    const tossing = tossed.length > 0 && mat.uniforms.detail.value > 0
+    mat.uniforms.tossing.value = tossing
+    mat.uniforms.actorDepth.value = tossing ? actorDepth : null
+    if (tossing) {
+      // Reuse world matrices from the main pass without reparenting residents.
+      mask.setSize(resolution.x, resolution.y)
+      renderer.setRenderTarget(mask)
+      actors.children = tossed
+      renderer.render(actors, camera)
+    }
     renderer.setRenderTarget(null)
     renderer.render(scene, flat)
   }

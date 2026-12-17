@@ -217,7 +217,9 @@ export function createResidents(
       scene.add(person.wrapper)
     }
   }
+  const tossed: T.Object3D[] = []
   function update(time: number, dt: number) {
+    tossed.length = 0
     unit = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
     ring.visible = false
     for (const p of all.values()) {
@@ -291,6 +293,7 @@ export function createResidents(
         home.set(p.screen.x, p.screen.y)
         if (toss.step(dt, unit, home)) land(p)
         else {
+          tossed.push(root)
           const { lift, roll, squash } = toss
           p.shadow.visible = lift < 0.08
           root.rotation.z = roll
@@ -329,6 +332,7 @@ export function createResidents(
     sync,
     update,
     grab,
+    tossed,
     landAll() {
       for (const p of all.values()) if (p.toss) land(p)
     },
