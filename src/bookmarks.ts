@@ -116,7 +116,9 @@ export const defaults: Resident[] = [
     coat: '#e6553b',
   },
 ]
-const key = 'islet.people.v1'
+// Keep existing bookmarks on the original island.
+export const peopleKey = (id: number) => id === 0 ? 'islet.people.v1' : 'islet.people.v1.' + id
+const unsaved = new Map<number, Resident[]>()
 export function normalize(raw: string) {
   const input = raw.trim()
   if (!input || /[\s\\]/.test(input)) return null
@@ -131,9 +133,11 @@ export function normalize(raw: string) {
     return null
   }
 }
-export function readPeople(): Resident[] {
+export function readPeople(id: number): Resident[] {
+  const pending = unsaved.get(id)
+  if (pending) return pending
   try {
-    const data = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const data = JSON.parse(localStorage.getItem(peopleKey(id)) ?? 'null')
     if (
       Array.isArray(data) &&
       data.every(
@@ -151,14 +155,15 @@ export function readPeople(): Resident[] {
     )
       return data
   } catch {}
-  return defaults.slice()
+  return id === 0 ? defaults.slice() : []
 }
-export function savePeople(people: Resident[]) {
+export function savePeople(id: number, people: Resident[]) {
   try {
-    localStorage.setItem(key, JSON.stringify(people))
+    localStorage.setItem(peopleKey(id), JSON.stringify(people))
+    unsaved.delete(id)
     return true
   } catch {
+    unsaved.set(id, people)
     return false
   }
 }
-export const isPeopleKey = (k: string | null) => k === key

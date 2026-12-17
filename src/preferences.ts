@@ -1,3 +1,5 @@
+import { islands } from './islands'
+
 const engines = {
   百度: 'https://www.baidu.com/s?wd=',
   Google: 'https://www.google.com/search?q=',
@@ -24,14 +26,16 @@ const items = [
 const key = 'islet.preferences'
 const defaultTitle = '一平方公里的王国'
 type Engine = keyof typeof engines
-type Prefs = { title: string; engine: Engine; newTab: boolean; hidden: string[] }
+type Prefs = { title: string; engine: Engine; newTab: boolean; hidden: string[]; enabled: number[] }
 function defaults(): Prefs {
-  return { title: defaultTitle, engine: '百度', newTab: false, hidden: [] }
+  return { title: defaultTitle, engine: '百度', newTab: false, hidden: [], enabled: [0] }
 }
 function read() {
   const p = defaults()
   try {
     const saved = JSON.parse(localStorage.getItem(key) || 'null')
+    if (Array.isArray(saved?.enabled))
+      p.enabled = islands.map((_, i) => i).filter((i) => i === 0 || saved.enabled.includes(i))
     if (typeof saved?.title === 'string') p.title = saved.title
     if (saved && Object.hasOwn(engines, saved.engine)) p.engine = saved.engine
     p.newTab = saved?.newTab === true
@@ -41,9 +45,18 @@ function read() {
   return p
 }
 let prefs = read()
+export const enabledIslands = () => prefs.enabled
+export function adjacentIsland(id: number, direction: number) {
+  const ids = prefs.enabled
+  return ids[(ids.indexOf(id) + direction + ids.length) % ids.length]
+}
 export const useNewTab = () => prefs.newTab
 export const searchURL = (s: string) => engines[prefs.engine] + encodeURIComponent(s)
-export function preferences(dialog: (title: string, body: string) => void, message: (s: string) => void) {
+export function preferences(
+  dialog: (title: string, body: string) => void,
+  message: (s: string) => void,
+  refreshIslands: () => void,
+) {
   const main = document.querySelector<HTMLElement>('#ui')!
   function apply() {
     document.title = prefs.title
@@ -54,7 +67,13 @@ export function preferences(dialog: (title: string, body: string) => void, messa
       }
       main.querySelector(selector)!.classList.toggle('suppressed', prefs.hidden.includes(selector))
     }
-    const rest = ['#atlas', '#manage', '#add'].every((k) => prefs.hidden.includes(k))
+    const single = prefs.enabled.length === 1
+    main.querySelector<HTMLElement>('#atlas')!.hidden = single
+    document.querySelector('#island')!.setAttribute('aria-label', single
+      ? '微缩海岛，拖动旋转，滚轮缩放，点击村民访问网站'
+      : '微缩海岛，左右拖动或按小岛编号切岛，按住 Shift 拖动旋转，滚轮缩放，点击村民访问网站')
+    const rest =
+      (single || prefs.hidden.includes('#atlas')) && prefs.hidden.includes('#manage') && prefs.hidden.includes('#add')
     main.querySelector('#controls i')!.classList.toggle('suppressed', rest || prefs.hidden.includes('#find'))
     main.querySelector('#controls')!.classList.toggle('suppressed', rest && prefs.hidden.includes('#find'))
     main.querySelector<HTMLInputElement>('#searchbar input')!.placeholder = prefs.engine + '搜索或输入网址'
@@ -62,12 +81,13 @@ export function preferences(dialog: (title: string, body: string) => void, messa
   apply()
   window.addEventListener('storage', (e) => {
     if (e.key === key || e.key === 'islet.labels') {
+      const previous = prefs.enabled
       prefs = read()
       apply()
+      if (previous.join() !== prefs.enabled.join()) refreshIslands()
     }
   })
   function show() {
-    prefs = read()
     dialog(
       '首页设置',
       `<form id="preferences">
@@ -79,6 +99,10 @@ export function preferences(dialog: (title: string, body: string) => void, messa
       .map((n) => '<option>' + n + '</option>')
       .join('')}</select></label>
     </div>
+    <fieldset><legend>我的小岛</legend>
+     <div class="visibility">${islands.map(({ name }, i) => `<label class="switch">${i + 1} · ${name}<input type="checkbox" name="island" value="${i}" ${i === 0 ? 'disabled' : ''}></label>`).join('')}</div>
+     <small>各岛独立管理村民。取消勾选会隐藏小岛并保留村民。</small>
+    </fieldset>
     <fieldset><legend>页面显示</legend>
      <div class="visibility">${items.map(([id, text]) => `<label class="switch">${text}<input type="checkbox" value="${id}"></label>`).join('')}</div>
     </fieldset>
@@ -90,11 +114,13 @@ export function preferences(dialog: (title: string, body: string) => void, messa
     const title = form.querySelector<HTMLInputElement>('#pageTitle')!,
       target = form.querySelector<HTMLSelectElement>('#target')!,
       engine = form.querySelector<HTMLSelectElement>('#engine')!
-    const checks = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
+    const choices = Array.from(form.querySelectorAll<HTMLInputElement>('input[name=island]'))
+    const checks = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([name=island])'))
     function fill(p: Prefs) {
       title.value = p.title
       target.value = p.newTab ? 'new' : 'same'
       engine.value = p.engine
+      choices.forEach((c) => (c.checked = p.enabled.includes(Number(c.value))))
       checks.forEach((c) => (c.checked = !p.hidden.includes(c.value)))
     }
     fill(prefs)
@@ -105,10 +131,12 @@ export function preferences(dialog: (title: string, body: string) => void, messa
         title: title.value.trim() || defaultTitle,
         engine: engine.value as Engine,
         newTab: target.value === 'new',
+        enabled: choices.filter((c) => c.checked).map((c) => Number(c.value)),
         hidden: checks.filter((c) => !c.checked).map((c) => c.value),
       }
       apply()
       document.querySelector<HTMLDialogElement>('#modal')!.close()
+      refreshIslands()
       try {
         localStorage.setItem('islet.labels', main.dataset.labels!)
         localStorage.setItem(

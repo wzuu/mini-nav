@@ -1121,6 +1121,12 @@ legend {
   gap: 4px;
   border-bottom: var(--border);
 }
+.visibility + small {
+  display: block;
+  margin-top: 8px;
+  color: #536f79;
+  font-size: 12px;
+}
 .visibility input {
   flex-shrink: 0;
 }

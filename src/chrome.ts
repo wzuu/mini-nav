@@ -1,5 +1,5 @@
-import { islands, wrap } from './islands'
-import { preferences, searchURL } from './preferences'
+import { islands } from './islands'
+import { adjacentIsland, enabledIslands, preferences, searchURL } from './preferences'
 import {
   createElement,
   Settings,
@@ -123,7 +123,7 @@ export function createUI(options: {
     <nav id="controls" aria-label="岛屿导航" class="glass">
       <button id="find" aria-label="搜索" data-hint="搜索或输入网址">${svg(Search, 21)} <span>搜索</span> <kbd>/</kbd></button>
       <i></i>
-      ${button('atlas', '切换小岛 · 1–6', MapIcon, 21)}
+      ${button('atlas', '切换小岛', MapIcon, 21)}
       <div id="routes" class="glass panel" hidden>
       <strong>选择小岛</strong>
       <div>${islands.map(({ name, color, tint }, i) => `<button data-island="${i}" style="--ink:${color};--paper:${tint}"><span>${svg(symbols[i], 20)}</span>${name}<small>${i + 1}</small></button>`).join('')}</div>
@@ -197,8 +197,11 @@ export function createUI(options: {
     const i = options.current()
     atlas.dataset.number = String(i + 1)
     atlas.setAttribute('aria-label', '切换小岛，当前' + islands[i].name)
-    el('#nextBoat span').textContent = '前往' + islands[wrap(i + 1)].name
-    routes.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
+    el('#nextBoat span').textContent = '前往' + islands[adjacentIsland(i, 1)].name
+    routes.querySelectorAll('button').forEach((b, j) => {
+      b.hidden = !enabledIslands().includes(j)
+      b.setAttribute('aria-pressed', String(i === j))
+    })
     if (arrived && !quiet) {
       const tag = el('#arrival')
       tag.innerHTML = svg(symbols[i], 18) + ' ' + (i + 1) + ' · ' + islands[i].name
@@ -361,7 +364,7 @@ export function createUI(options: {
   }
   function manage() {
     dialog(
-      '岛上村民',
+      islands[options.current()].name + ' · 村民',
       `
       <label class="switch">显示头顶昵称<input type="checkbox" id="showNames"></label><div id="list"></div>
       <div class="actions">
@@ -406,7 +409,7 @@ export function createUI(options: {
     el('#restore').onclick = () =>
       confirm(
         '恢复默认村民',
-        '现有书签和人物外观将替换为最初的 10 位村民。',
+        '当前岛的书签和人物外观将替换为最初的 10 位村民。',
         '恢复默认',
         () => {
           options.change([], 'reset')
@@ -429,7 +432,7 @@ export function createUI(options: {
           id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
         }
     dialog(
-      item ? '编辑村民' : '新增村民',
+      islands[options.current()].name + ' · ' + (item ? '编辑村民' : '新增村民'),
       `
       <form id="resident">
         <div class="fields">
@@ -527,7 +530,13 @@ export function createUI(options: {
   }
   el('#add').onclick = () => form()
   el('#manage').onclick = manage
-  preferences(dialog, message)
+  preferences(dialog, message, () => {
+    closeMenu()
+    if (!enabledIslands().includes(options.current())) {
+      modal.close()
+      options.travel(0)
+    } else mark()
+  })
   return {
     form,
     showTip,

@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { zipSync } from 'fflate'
+import { relative } from 'node:path'
 
 const read = (file) => readFileSync(file, 'utf8')
 const credits = ['three/LICENSE', 'lucide/LICENSE', 'simple-icons/LICENSE.md', 'simple-icons/DISCLAIMER.md']
@@ -23,7 +25,14 @@ const offline = read('dist/index.html')
     (_, path) => '<style>' + read('dist/' + path) + '</style>',
   )
 if (/(?:src|href)="\.\/assets\//.test(offline)) throw new Error('Unexpected non-inline resources')
+const files = {}
+for (const path of readdirSync('dist', { recursive: true, withFileTypes: true })) {
+  if (!path.isFile()) continue
+  const file = path.parentPath + '/' + path.name
+  files[relative('dist', file).replaceAll('\\', '/')] = readFileSync(file)
+}
 mkdirSync('output', { recursive: true })
+writeFileSync('output/islet-newtab.zip', zipSync(files))
 writeFileSync(
   'output/一平方公里的王国.html',
   offline + '\n<!--\n' + credits.replaceAll('--', '- -') + '\n-->',

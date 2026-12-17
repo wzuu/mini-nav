@@ -6,14 +6,13 @@ export const islands = [
   { name: '流金沙洲', areas: ['绿洲', '尖塔', '集市'], color: '#b55d32', tint: '#ffe4c5' },
   { name: '星月屿', areas: ['水晶花园', '观星台', '魔法小屋'], color: '#8258b7', tint: '#ece2ff' },
 ]
-export function lastIsland() {
+export function lastIsland(enabled: number[]) {
   try {
     const id = Number(localStorage.getItem('islet.island'))
-    if (Number.isInteger(id) && islands[id]) return id
+    if (enabled.includes(id)) return id
   } catch {}
   return 0
 }
-export const wrap = (i: number) => (i + islands.length) % islands.length
 // Coastline offsets, width and taper of the individual islands.
 export const contours = [
   [0, 1, 0],

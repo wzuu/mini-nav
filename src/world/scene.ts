@@ -10,11 +10,12 @@ import { createLens } from './lens'
 import { weather, chimneySmoke } from './weather'
 import { destination } from './destinations'
 import { shadeSpots } from './terrain'
-import { contours, lastIsland } from '../islands'
+import { readPeople } from '../bookmarks'
+import { contours } from '../islands'
 
 export type Theme = 'autumn' | 'snow' | 'cloud' | 'mist' | 'rain' | 'storm'
 export type Period = 'day' | 'dawn' | 'dusk' | 'night'
-export function createWorld(canvas: HTMLCanvasElement) {
+export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   // The lens already resolves MSAA. A second multisampled canvas only adds bandwidth.
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false })
   renderer.shadowMap.enabled = true
@@ -34,10 +35,9 @@ export function createWorld(canvas: HTMLCanvasElement) {
   sun.shadow.normalBias = 0.023
   sun.shadow.radius = 3
   scene.add(sun, sky, bounce)
-  const seaPlane = sea(),
-    travellers = new T.Group()
-  scene.add(seaPlane, travellers)
-  const people = createResidents(travellers, camera)
+  const seaPlane = sea()
+  scene.add(seaPlane)
+  let quiet = false
   const render = createLens(renderer, camera)
   const atmosphere = weather(scene)
   function build(id: number) {
@@ -71,7 +71,9 @@ export function createWorld(canvas: HTMLCanvasElement) {
     root.add(makeGround(id))
     root.visible = false
     scene.add(root)
-    return { root, boat: pier.boat, id, update: (t: number, s: number) => animations.forEach((f) => f(t, s)) }
+    const people = createResidents(root, camera)
+    people.hide(quiet)
+    return { root, people, boat: pier.boat, id, update: (t: number, s: number) => animations.forEach((f) => f(t, s)) }
   }
   // Build each destination once, on first visit. Only the two currently in view draw.
   const cache = new Map<number, ReturnType<typeof build>>()
@@ -79,7 +81,7 @@ export function createWorld(canvas: HTMLCanvasElement) {
     if (!cache.has(id)) cache.set(id, build(id))
     return cache.get(id)!
   }
-  let active = get(lastIsland()),
+  let active = get(initial),
     other = active,
     progress = 0,
     sign = 1,
@@ -87,7 +89,6 @@ export function createWorld(canvas: HTMLCanvasElement) {
     held = false,
     elapsed = 0,
     origin = 0
-  let echo: T.Group | undefined
   const water = seaPlane.material.uniforms
   const tones = [
     [1, 1, 1],
@@ -115,6 +116,7 @@ export function createWorld(canvas: HTMLCanvasElement) {
     if (other.id !== id) {
       other.root.visible = false
       other = get(id)
+      other.people.sync(readPeople(id))
       progress = 0
     }
     sign = direction
@@ -139,18 +141,6 @@ export function createWorld(canvas: HTMLCanvasElement) {
     }
     position(active, -distance * progress)
     if (other !== active) position(other, distance * (1 - progress))
-    travellers.position.copy(active.root.position)
-    // Share meshes and materials with a temporary copy while both shores are visible.
-    if (other !== active) {
-      if (!echo) {
-        echo = travellers.clone()
-        scene.add(echo)
-      }
-      echo.position.copy(other.root.position)
-    } else if (echo) {
-      echo.removeFromParent()
-      echo = undefined
-    }
     water.first.value.set(active.root.position.x, active.root.position.z)
     water.second.value.set(other.root.position.x, other.root.position.z)
     water.shapeA.value.fromArray(contours[active.id])
@@ -271,7 +261,8 @@ export function createWorld(canvas: HTMLCanvasElement) {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     sail(time, dt, s, yaw)
-    people.update(time, dt)
+    active.people.update(time, dt)
+    if (other !== active) other.people.update(time, dt)
     atmosphere(time)
     if (time >= nextShadow) {
       renderer.shadowMap.needsUpdate = true
@@ -285,7 +276,13 @@ export function createWorld(canvas: HTMLCanvasElement) {
     view,
     camera,
     renderer,
-    people,
+    get people() {
+      return goal === 1 ? other.people : active.people
+    },
+    hidePeople(value: boolean) {
+      quiet = value
+      for (const part of cache.values()) part.people.hide(value)
+    },
     slide,
     boatAt,
     cancelSlide() {

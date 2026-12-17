@@ -1,15 +1,16 @@
-import { wrap, lastIsland } from './islands'
+import { lastIsland } from './islands'
 import './style.css'
-import { useNewTab } from './preferences'
+import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
 import { createWorld } from './world/scene'
-import { defaults, isPeopleKey, readPeople, savePeople, type Resident } from './bookmarks'
+import { defaults, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
 import { createUI, el } from './chrome'
 
+let island = lastIsland(enabledIslands())
 const canvas = el<HTMLCanvasElement>('#island')
 const webgl = canvas.getContext('webgl2', { alpha: false, antialias: false })
 // If hardware acceleration is unavailable the bookmarks and search still work.
 const world = webgl
-  ? createWorld(canvas)
+  ? createWorld(canvas, island)
   : {
       view: { yaw: 0, pitch: 0.595, zoom: 1 },
       people: {
@@ -18,17 +19,17 @@ const world = webgl
         focus: () => {},
         select: () => {},
         anchor: () => null,
-        hide: () => {},
       },
+      hidePeople: () => {},
       setTheme: () => {},
       slide: () => {},
       cancelSlide: () => {},
       moving: () => false,
       boatAt: () => false,
     }
-const { people, view } = world
-let residents = readPeople()
-people.sync(residents)
+const { view } = world
+let residents = readPeople(island)
+world.people.sync(residents)
 
 let audio: AudioContext | undefined,
   enabled = false
@@ -79,25 +80,25 @@ function highlight(p?: Resident) {
   if (p && hovering !== p.id) tone(648)
   hovering = p?.id ?? ''
   announce = ''
-  people.select()
-  people.focus(hovering)
+  world.people.select()
+  world.people.focus(hovering)
   canvas.classList.toggle('aiming', !!p)
   ui.showTip(p)
   updateAnchor()
 }
 function updateAnchor() {
-  const a = people.anchor(hovering || announce)
+  const a = world.people.anchor(hovering || announce)
   if (a) ui.placeTip(a.x, a.y)
 }
 function change(data: Resident[], added = '') {
   highlight()
   residents = added === 'reset' ? defaults.slice() : data
-  people.sync(residents, added)
-  if (!savePeople(residents)) ui.message('存储不可用，本次修改仅在当前页面生效')
+  world.people.sync(residents, added)
+  if (!savePeople(island, residents)) ui.message('存储不可用，本次修改仅在当前页面生效')
   const person = residents.find((p) => p.id === added)
   if (!person) return
   announce = added
-  people.select(added)
+  world.people.select(added)
   clearTimeout(announceTimer)
   requestAnimationFrame(() => {
     if (announce !== added) return
@@ -108,17 +109,19 @@ function change(data: Resident[], added = '') {
     }, 1900)
   })
 }
-let island = lastIsland()
 function travel(n: number, dir?: number) {
-  if (!webgl) return
+  if (!enabledIslands().includes(n)) return
+  if (axis === 'slide' && dir === undefined) abortSwipe()
   ui.clear()
   el('#nextBoat').hidden = true
   if (n === island) {
     if (axis === 'slide') world.cancelSlide()
     return
   }
-  world.slide(n, dir ?? (wrap(n - island) <= 3 ? 1 : -1))
+  world.slide(n, dir ?? (n > island ? 1 : -1))
   island = n
+  residents = readPeople(island)
+  world.people.sync(residents)
   ui.mark(true)
   tone(490)
   try {
@@ -131,7 +134,7 @@ const ui = createUI({
   data: () => residents,
   change,
   season: world.setTheme,
-  quiet: people.hide,
+  quiet: world.hidePeople,
   tone,
   mute: (on) => (enabled = on),
   resetView,
@@ -150,13 +153,12 @@ if (!webgl) {
   el('#fallback-list').onclick = () => el('#manage').click()
   el('.choose').hidden = true
   el('#hide').hidden = true
-  el('#atlas').hidden = true
 }
 window.addEventListener('storage', (e) => {
-  if (isPeopleKey(e.key)) {
+  if (e.key === peopleKey(island)) {
     highlight()
-    residents = readPeople()
-    people.sync(residents)
+    residents = readPeople(island)
+    world.people.sync(residents)
   }
 })
 
@@ -183,7 +185,7 @@ function zoom(f: number) {
   view.zoom = Math.min(max, Math.max(0.82, view.zoom * f))
 }
 function hit(e: PointerEvent | MouseEvent) {
-  return people.hit(e.clientX, e.clientY, 'pointerType' in e && e.pointerType !== 'mouse')
+  return world.people.hit(e.clientX, e.clientY, 'pointerType' in e && e.pointerType !== 'mouse')
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (navigating || e.button !== 0) return
@@ -207,7 +209,7 @@ canvas.addEventListener('pointerdown', (e) => {
   dragging = false
   axis = e.shiftKey ? 'rotate' : ''
   delta = 0
-  boat = world.boatAt(e.clientX, e.clientY)
+  boat = enabledIslands().length > 1 && world.boatAt(e.clientX, e.clientY)
   down = ui.quiet() ? undefined : hit(e)
   if (down) {
     highlight(down)
@@ -227,7 +229,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (!world.moving() && !ui.blocked() && !ui.quiet() && e.pointerType === 'mouse') {
       const p = hit(e)
       highlight(p)
-      const onBoat = !p && world.boatAt(x, y)
+      const onBoat = !p && enabledIslands().length > 1 && world.boatAt(x, y)
       canvas.classList.toggle('aiming', !!p || onBoat)
       const hint = el('#nextBoat')
       hint.hidden = !onBoat
@@ -252,7 +254,7 @@ canvas.addEventListener('pointermove', (e) => {
   clearTimeout(longPress)
   canvas.classList.add('dragging')
   highlight()
-  if (!axis) axis = Math.abs(dx) > Math.abs(dy) ? 'slide' : 'tilt'
+  if (!axis) axis = Math.abs(dx) > Math.abs(dy) ? (enabledIslands().length > 1 ? 'slide' : 'rotate') : 'tilt'
   if (axis === 'slide') {
     delta = dx
     if (Math.abs(dx) < 3) {
@@ -260,7 +262,7 @@ canvas.addEventListener('pointermove', (e) => {
       return
     }
     const dir = dx < 0 ? 1 : -1
-    world.slide(wrap(island + dir), dir, Math.min(0.96, Math.abs(dx) / (innerWidth * 0.72)))
+    world.slide(adjacentIsland(island, dir), dir, Math.min(0.96, Math.abs(dx) / (innerWidth * 0.72)))
     return
   }
   if (axis === 'rotate') view.yaw = Math.max(-0.51, Math.min(0.51, start.yaw - dx * 0.0046))
@@ -285,14 +287,14 @@ canvas.addEventListener('pointerup', (e) => {
   canvas.classList.remove('dragging')
   if (axis === 'slide') {
     const dir = delta < 0 ? 1 : -1
-    if (Math.abs(delta) > Math.min(innerWidth * 0.16, 112)) travel(wrap(island + dir), dir)
+    if (Math.abs(delta) > Math.min(innerWidth * 0.16, 112)) travel(adjacentIsland(island, dir), dir)
     else world.cancelSlide()
     axis = ''
     return
   }
   if (dragging || ui.blocked()) return
   if (boat && !down) {
-    travel(wrap(island + 1), 1)
+    travel(adjacentIsland(island, 1), 1)
     return
   }
   if (ui.quiet()) {
@@ -354,12 +356,12 @@ function track() {
     const height = compact ? 17 : 21
     // Reserve room for faces when two villagers pass one another.
     for (const p of residents) {
-      const a = people.anchor(p.id)
+      const a = world.people.anchor(p.id)
       if (a) boxes.push([a.x, a.y + 11 + a.unit * 0.5 + height / 2, a.unit * 0.5])
     }
     residents.forEach((p, i) => {
       const node = labels.children[i] as HTMLElement,
-        a = people.anchor(p.id)
+        a = world.people.anchor(p.id)
       node.hidden = !a || p.id === hovering || p.id === announce
       if (!a || node.hidden) return
       const width = widths[i]
