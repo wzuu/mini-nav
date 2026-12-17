@@ -563,7 +563,7 @@ legend,
   font-size: 13px;
   font-weight: 600;
 }
-.fields input:not([type='color']),
+.fields input:not([type='color']):not([type='checkbox']),
 select {
   display: block;
   width: 100%;
@@ -804,5 +804,356 @@ legend {
   *::after {
     transition: none !important;
     animation-duration: 1ms !important;
+  }
+}
+#labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#ui[data-labels='off'] #labels {
+  display: none;
+}
+#labels span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #fff;
+  color: #000;
+  font:
+    600 12px/20px 'Segoe UI',
+    'Microsoft Yahei',
+    sans-serif;
+  border-radius: 12px;
+  padding: 0 7px;
+  box-shadow: 0 2px 6px #39290b30;
+  will-change: transform;
+}
+.top {
+  z-index: 2;
+}
+#seasons {
+  width: min(310px, 92vw);
+  position: absolute;
+  right: -104px;
+  left: auto;
+  max-height: calc(100dvh - 100px);
+  padding: 14px;
+  overflow: auto;
+  background: #fffef8f7;
+}
+.switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 2px;
+}
+.switch input {
+  appearance: none;
+  cursor: pointer;
+  margin: 0;
+  width: 35px;
+  height: 20px;
+  border-radius: 15px;
+  background: #bed0d0;
+  padding: 3px;
+}
+.switch input:checked {
+  background: var(--accent);
+}
+.switch input:before {
+  content: '';
+  display: block;
+  background: white;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transition: transform 0.18s;
+}
+.switch input:checked:before {
+  transform: translateX(15px);
+}
+.switch input:focus-visible {
+  outline: 2px solid teal;
+}
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding-top: 5px;
+}
+.periods {
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 8px;
+}
+#seasons button {
+  font-size: 13px;
+  gap: 4px;
+  justify-content: center;
+  padding: 9px 3px;
+}
+#seasons .modes button {
+  flex-direction: column;
+}
+.sky {
+  color: #528ba3;
+}
+.sky.day,
+.sky.autumn,
+.sky.dawn {
+  color: #ed9d22;
+}
+.sky.night,
+.sky.storm {
+  color: #695aab;
+}
+.sky.dusk {
+  color: #e97546;
+}
+#cityBox {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #59777e;
+}
+#cityBox form {
+  display: flex;
+  gap: 6px;
+}
+#cityBox input {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  border: var(--border);
+  border-radius: 11px;
+  padding: 8px;
+}
+#seasons form button {
+  width: 60px;
+  background: var(--accent);
+  color: white;
+}
+#cityBox small,
+#cityBox a {
+  display: block;
+  color: inherit;
+  font-size: 12px;
+  margin-top: 8px;
+}
+#results button {
+  border-bottom: var(--border);
+}
+@media (max-width: 660px) {
+  #seasons {
+    right: -88px;
+  }
+  #labels span {
+    font-size: 10px;
+    line-height: 16px;
+    padding: 0 4px;
+    max-width: 65px;
+  }
+}
+
+#atlas:before {
+  content: attr(data-number);
+  position: absolute;
+  bottom: 4px;
+  right: 3px;
+  background: #157987;
+  border: 1px solid white;
+  color: white;
+  width: 15px;
+  height: 15px;
+  font:
+    600 10px/15px 'Segoe UI',
+    sans-serif;
+  border-radius: 50%;
+}
+#routes {
+  pointer-events: auto;
+  position: absolute;
+  bottom: calc(100% + 13px);
+  width: min(352px, 94vw);
+  left: 50%;
+  translate: -50% 0;
+  padding: 17px;
+  border-radius: 23px;
+  background: #fffef8f7;
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+}
+#routes strong {
+  display: block;
+  font-size: 16px;
+  margin: 0 0 12px 3px;
+}
+#routes > div {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+#routes button {
+  display: flex;
+  justify-content: flex-start;
+  background: #fff;
+  border: 1px solid #163b4b12;
+  padding: 9px 7px;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+}
+#routes button[aria-pressed='true'],
+#routes button:hover {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+#routes button span {
+  background: var(--paper);
+  color: var(--ink);
+  padding: 6px;
+  border-radius: 11px;
+}
+#routes button small {
+  margin-left: auto;
+  color: var(--ink);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid #0002;
+  font-weight: 500;
+}
+#routes p {
+  text-align: center;
+  margin: 15px 0 0;
+  font-size: 12px;
+  color: #527480;
+}
+#arrival,
+#nextBoat {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  translate: -50% -100%;
+  padding: 8px 14px;
+  border-radius: 24px;
+  animation: open 0.24s;
+  pointer-events: none;
+}
+#arrival {
+  top: 26px;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+#nextBoat {
+  background: #fffefbf2;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-height: 760px) and (min-aspect-ratio: 5/4) {
+  #routes {
+    left: 0;
+    translate: 0;
+  }
+}
+@media (max-width: 780px) {
+  #arrival {
+    top: 94px;
+  }
+}
+@media (max-width: 370px) {
+  #routes {
+    padding: 10px;
+  }
+  #routes button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  #routes button small {
+    padding: 2px;
+  }
+}
+
+.suppressed {
+  display: none !important;
+}
+#settings {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom), 3.2vh);
+  right: var(--edge);
+  background: var(--glass);
+  border: 1px solid #fff9;
+  width: 43px;
+  height: 43px;
+  box-shadow: 0 4px 14px #123c5321;
+}
+#settings:hover {
+  background: #fff;
+}
+#settings::after {
+  left: 0;
+}
+.pref-pair,
+.visibility {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.visibility {
+  margin-top: 8px;
+  gap: 0 18px;
+  border-top: var(--border);
+}
+.visibility .switch {
+  padding: 9px 0;
+  font-weight: 500;
+  gap: 4px;
+  border-bottom: var(--border);
+}
+.visibility input {
+  flex-shrink: 0;
+}
+@media (max-width: 440px) {
+  #controls {
+    left: calc(50% - 24px);
+    padding: 4px;
+    gap: 0;
+  }
+  #settings {
+    width: 37px;
+    height: 37px;
+    right: 9px;
+    bottom: max(19px, env(safe-area-inset-bottom));
+  }
+  #find kbd {
+    display: none;
+  }
+  #routes {
+    left: calc(50% + 24px);
+  }
+  #settings::after {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  #find span {
+    display: none;
+  }
+  .visibility {
+    column-gap: 9px;
+  }
+  .visibility .switch {
+    font-size: 11px;
   }
 }

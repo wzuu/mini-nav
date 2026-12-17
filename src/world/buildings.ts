@@ -579,7 +579,8 @@ export function createBuilding(kind: Building) {
   const { frost, light } = collectLayers(root)
   function update(time: number, amount: number) {
     if (rotor) rotor.rotation.z = 0.782 - time * 0.181
-    light.emissiveIntensity = 0.92 * sunMix.evening.value + 0.179 * amount
+    light.emissiveIntensity =
+      1.65 * sunMix.night.value + 0.35 * sunMix.dawn.value + 0.92 * sunMix.evening.value + 0.179 * amount
     frost.visible = amount > 0.005
     frost.position.y = (amount - 1) * 0.159
     frost.material.opacity = Math.min(1, amount * 1.35)

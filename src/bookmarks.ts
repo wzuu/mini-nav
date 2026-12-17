@@ -4,6 +4,7 @@ export const roles = { farmer: '农夫', baker: '面包师', sailor: '水手', p
 export type Area = keyof typeof areas
 export interface Resident {
   id: string
+  nickname?: string
   name: string
   url: string
   role: Role

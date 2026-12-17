@@ -30,7 +30,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
       varying vec2 at;
       uniform sampler2D image,zbuffer;
       uniform vec2 size;
-      uniform float unit, evening, snow;
+      uniform float unit, evening, snow, night, dawn, mist, overcast, storm, time;
       float depth(vec2 p){return texture2D(zbuffer,p).r*109.5;}
       void main(){
         float z=depth(at);
@@ -68,6 +68,21 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
         col+=vec3(.95,.88,.67)*.098*pow(at.y,4.)*(.54+.7*evening);
         col+=vec3(1.,.68,.37)*(.085+.21*evening)*pow(1.-at.x,3.)*at.y;
         col*=1.025-.22*dot(shift,shift);
+        
+        float sea=smoothstep(.02,.16,col.b-col.r);
+        
+        float cloudBand=sin(10.*at.x+time*.22+sin(11.*at.y))+.6*sin(14.*at.y+time*.33+at.x*7.);
+        col*=1.-.33*overcast*smoothstep(-.5,1.3,cloudBand);
+        col=mix(col,col*vec3(.76,.86,.96)+vec3(.035,.045,.055),overcast);
+        col=mix(col,vec3(dot(col,vec3(.25,.55,.2))),overcast*.34);
+        col=mix(col,vec3(.94,.56,.45),dawn*(.13+.36*at.y*at.y+.14*sea));
+        float haze=.44+.16*sin(at.x*10.+time*.27+sin(at.y*13.+time*.33))+.31*edge;
+        col=mix(col,vec3(.76,.87,.91),mist*clamp(haze+.17*sea,.1,.84));
+        float lamp=smoothstep(.39,.85,col.r)*(1.-smoothstep(.19,.62,col.b));
+        vec3 moonlight=col*vec3(.39,.55,.72)+vec3(.007,.011,.036);
+        col=mix(col,mix(moonlight,col*vec3(1.55,1.09,.75),lamp),night);
+        float flash=exp(-6.*mod(time,15.7));
+        col+=storm*flash*vec3(.23,.27,.32);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }

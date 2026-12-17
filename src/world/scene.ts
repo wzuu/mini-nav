@@ -7,9 +7,13 @@ import { createBuilding } from './buildings'
 import { createHarbour } from './harbour'
 import { createResidents } from './residents'
 import { createLens } from './lens'
-import { weather } from './weather'
+import { weather, chimneySmoke } from './weather'
+import { destination } from './destinations'
+import { shadeSpots } from './terrain'
+import { contours, lastIsland } from '../islands'
 
-export type Theme = 'autumn' | 'snow' | 'dusk'
+export type Theme = 'autumn' | 'snow' | 'cloud' | 'mist' | 'rain' | 'storm'
+export type Period = 'day' | 'dawn' | 'dusk' | 'night'
 export function createWorld(canvas: HTMLCanvasElement) {
   // The lens already resolves MSAA. A second multisampled canvas only adds bandwidth.
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false })
@@ -31,26 +35,130 @@ export function createWorld(canvas: HTMLCanvasElement) {
   sun.shadow.radius = 3
   scene.add(sun, sky, bounce)
   const seaPlane = sea(),
-    greenery = garden()
-  scene.add(seaPlane, makeGround(), greenery)
-  const chimneys: T.Vector3[] = []
-  const village = buildings.map(({ kind, x, z, rot }) => {
-    const model = createBuilding(kind)
-    batchStatic(model.root)
-    model.root.position.set(x, ground(x, z) - 0.028, z)
-    model.root.rotation.y = rot
-    scene.add(model.root)
-    model.root.updateMatrixWorld(true)
-    for (const c of model.chimneys) chimneys.push(c.clone().applyMatrix4(model.root.matrixWorld))
-    return model
-  })
-  const pier = createHarbour()
-  pier.root.position.set(dock.x, 0, dock.z)
-  pier.root.rotation.y = dock.rot
-  scene.add(pier.root)
-  const people = createResidents(scene, camera)
+    travellers = new T.Group()
+  scene.add(seaPlane, travellers)
+  const people = createResidents(travellers, camera)
   const render = createLens(renderer, camera)
-  const atmosphere = weather(scene, chimneys)
+  const atmosphere = weather(scene)
+  function build(id: number) {
+    shadeSpots.length = 0
+    const root = new T.Group()
+    const chimneys: T.Vector3[] = []
+    const pier = createHarbour()
+    pier.root.position.set(dock.x, 0, dock.z)
+    pier.root.rotation.y = dock.rot
+    root.add(pier.root)
+    const animations: ((t: number, s: number) => void)[] = [pier.update]
+    if (id === 0) {
+      root.add(garden())
+      for (const { kind, x, z, rot } of buildings) {
+        const model = createBuilding(kind)
+        batchStatic(model.root)
+        model.root.position.set(x, ground(x, z) - 0.028, z)
+        model.root.rotation.y = rot
+        root.add(model.root)
+        model.root.updateMatrixWorld(true)
+        for (const c of model.chimneys) chimneys.push(c.clone().applyMatrix4(model.root.matrixWorld))
+        animations.push(model.update)
+      }
+    } else {
+      const other = destination(id)
+      root.add(other.group)
+      chimneys.push(...other.chimneys)
+      animations.push(other.update)
+    }
+    if (chimneys.length) root.add(chimneySmoke(chimneys))
+    root.add(makeGround(id))
+    root.visible = false
+    scene.add(root)
+    return { root, boat: pier.boat, id, update: (t: number, s: number) => animations.forEach((f) => f(t, s)) }
+  }
+  // Build each destination once, on first visit. Only the two currently in view draw.
+  const cache = new Map<number, ReturnType<typeof build>>()
+  function get(id: number) {
+    if (!cache.has(id)) cache.set(id, build(id))
+    return cache.get(id)!
+  }
+  let active = get(lastIsland()),
+    other = active,
+    progress = 0,
+    sign = 1,
+    goal = 0,
+    held = false,
+    elapsed = 0,
+    origin = 0
+  let echo: T.Group | undefined
+  const water = seaPlane.material.uniforms
+  const tones = [
+    [1, 1, 1],
+    [1.33, 0.96, 1.05],
+    [0.79, 1.08, 0.96],
+    [1.19, 0.942, 1.069],
+    [0.97, 1, 0.91],
+    [1.4, 0.797, 1.14],
+  ].map((c) => new T.Vector3().fromArray(c))
+  const raycaster = new T.Raycaster()
+  function boatAt(x: number, y: number) {
+    if (other !== active) return false
+    raycaster.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
+    return raycaster.intersectObject(active.boat, true).length !== 0
+  }
+  function finish() {
+    active.root.visible = other.root.visible = false
+    if (goal === 1) active = other
+    other = active
+    progress = goal = 0
+    held = false
+  }
+  function slide(id: number, direction: number, fraction?: number) {
+    if (!held && goal === 1 && other.id !== id) finish()
+    if (other.id !== id) {
+      other.root.visible = false
+      other = get(id)
+      progress = 0
+    }
+    sign = direction
+    held = fraction !== undefined
+    if (held) progress = fraction!
+    goal = held || active === other ? 0 : 1
+    elapsed = 0
+    origin = progress
+  }
+  function sail(time: number, dt: number, snow: number, yaw: number) {
+    if (!held && other !== active) {
+      elapsed += dt
+      const t = Math.min(1, elapsed / (0.19 + 0.44 * Math.abs(goal - origin)))
+      progress = origin + (goal - origin) * t * t * (3 - 2 * t)
+      if (Math.abs(progress - goal) < 0.003) finish()
+    }
+    const distance = Math.max(22.8, ((camera.right - camera.left) / camera.zoom) * 0.62 + 10.2) * sign
+    function position(part: typeof active, d: number) {
+      part.root.visible = true
+      part.root.position.set(Math.cos(yaw) * d, 0, -Math.sin(yaw) * d)
+      part.update(time, snow)
+    }
+    position(active, -distance * progress)
+    if (other !== active) position(other, distance * (1 - progress))
+    travellers.position.copy(active.root.position)
+    // Share meshes and materials with a temporary copy while both shores are visible.
+    if (other !== active) {
+      if (!echo) {
+        echo = travellers.clone()
+        scene.add(echo)
+      }
+      echo.position.copy(other.root.position)
+    } else if (echo) {
+      echo.removeFromParent()
+      echo = undefined
+    }
+    water.first.value.set(active.root.position.x, active.root.position.z)
+    water.second.value.set(other.root.position.x, other.root.position.z)
+    water.shapeA.value.fromArray(contours[active.id])
+    water.shapeB.value.fromArray(contours[other.id])
+    water.water.value.copy(tones[active.id]).lerp(tones[other.id], progress)
+    if (active !== other) renderer.shadowMap.needsUpdate = true
+  }
+  let period: Period = 'day'
   let theme: Theme = 'autumn'
   const view = { yaw: 0, pitch: 0.595, zoom: 1 }
   const look = v(0, 0.92, 0)
@@ -106,7 +214,7 @@ export function createWorld(canvas: HTMLCanvasElement) {
     const { snow, evening } = sunMix
     sunMix.time.value = time
     snow.value = T.MathUtils.damp(snow.value, Number(theme === 'snow'), 3.5, dt)
-    evening.value = T.MathUtils.damp(evening.value, Number(theme === 'dusk'), 3.5, dt)
+    evening.value = T.MathUtils.damp(evening.value, Number(period === 'dusk'), 3.5, dt)
     const s = snow.value,
       e = evening.value
     sun.color.set('#fff0d8').lerp(new T.Color('#fff9f9'), s).lerp(new T.Color('#ff9f51'), e)
@@ -115,6 +223,38 @@ export function createWorld(canvas: HTMLCanvasElement) {
     sun.intensity = 2.78 + e * 1.6 - s * 0.86
     sun.position.set(-10, 11 - 5.5 * e, 4 - 13 * e)
     bounce.intensity = 0.48 + 0.34 * e
+
+    const targets = {
+      night: +(period === 'night'),
+      dawn: +(period === 'dawn'),
+      rain: theme === 'storm' ? 1 : theme === 'rain' ? 0.56 : 0,
+      storm: +(theme === 'storm'),
+      mist: +(theme === 'mist'),
+      overcast:
+        theme === 'storm'
+          ? 1
+          : theme === 'rain'
+            ? 0.84
+            : theme === 'cloud'
+              ? 0.65
+              : theme === 'mist'
+                ? 0.38
+                : 0,
+    }
+    for (const key of Object.keys(targets) as (keyof typeof targets)[]) {
+      const u = sunMix[key]
+      u.value = T.MathUtils.damp(u.value, targets[key], 3, dt)
+    }
+    const n = sunMix.night.value,
+      d = sunMix.dawn.value,
+      c = sunMix.overcast.value
+    sun.intensity *= (1 - 0.81 * c) * (1 - 0.54 * n)
+    sun.color.lerp(new T.Color('#ffb87d'), d).lerp(new T.Color('#7caaff'), n)
+    sky.color.lerp(new T.Color('#accde8'), c).lerp(new T.Color('#7898df'), n)
+    sky.intensity *= 1 - 0.08 * n
+    sun.position.x += 20 * d
+    sun.position.y -= 4 * d
+    bounce.intensity *= 1 - 0.85 * n
     const pitch = view.pitch - 0.595 + basePitch,
       yaw = view.yaw
     const extra = Math.max(0, pitch - basePitch)
@@ -130,8 +270,7 @@ export function createWorld(canvas: HTMLCanvasElement) {
     camera.zoom = T.MathUtils.damp(camera.zoom, view.zoom * baseZoom, 9, dt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    village.forEach((model) => model.update(time, s))
-    pier.update(time)
+    sail(time, dt, s, yaw)
     people.update(time, dt)
     atmosphere(time)
     if (time >= nextShadow) {
@@ -147,7 +286,19 @@ export function createWorld(canvas: HTMLCanvasElement) {
     camera,
     renderer,
     people,
-    setTheme(t: Theme) {
+    slide,
+    boatAt,
+    cancelSlide() {
+      if (held) {
+        origin = progress
+        elapsed = 0
+        goal = 0
+        held = false
+      }
+    },
+    moving: () => other !== active,
+    setTheme(t: Theme, p: Period) {
+      period = p
       theme = t
     },
   }

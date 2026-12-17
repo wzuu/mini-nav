@@ -135,7 +135,7 @@ function walker(data: Resident, curve: T.SplineCurve, progress: number, index: n
   return w
 }
 type Walker = ReturnType<typeof walker>
-export function createResidents(scene: T.Scene, camera: T.OrthographicCamera) {
+export function createResidents(scene: T.Group, camera: T.OrthographicCamera) {
   const all = new Map<string, Walker>()
   let active = '',
     unit = 1,
@@ -247,7 +247,7 @@ export function createResidents(scene: T.Scene, camera: T.OrthographicCamera) {
         ring.scale.setScalar(hovering ? 1 + 0.055 * Math.sin(time * 5) : 1 + smooth(0.45, 1.6, p.age))
         ring.material.opacity = hovering ? 0.96 : 1 - smooth(0.65, 1.6, p.age)
       }
-      p.screen.copy(wrapper.position)
+      p.screen.copy(wrapper.position).add(scene.position)
       p.screen.y += 0.56 * p.scale + root.position.y
       p.screen.project(camera)
       p.screen.x = ((p.screen.x + 1) * innerWidth) / 2
@@ -283,7 +283,7 @@ export function createResidents(scene: T.Scene, camera: T.OrthographicCamera) {
     },
     anchor(id: string) {
       const p = all.get(id)
-      return p ? { x: p.screen.x, y: p.screen.y - unit * 0.69 - 11 } : null
+      return p ? { x: p.screen.x, y: p.screen.y - unit * 0.69 - 11, unit } : null
     },
   }
 }

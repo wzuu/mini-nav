@@ -55,6 +55,11 @@ export function sea() {
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       ...sunMix,
+      first: { value: new T.Vector2() },
+      second: { value: new T.Vector2() },
+      shapeA: { value: new T.Vector3(0, 1, 0) },
+      shapeB: { value: new T.Vector3(0, 1, 0) },
+      water: { value: new T.Vector3(1, 1, 1) },
       coast: { value: shoreline() },
       randMap: { value: noise },
     },
@@ -80,6 +85,18 @@ export function sea() {
     #include <shadowmask_pars_fragment>
     varying vec2 vSea;
     uniform sampler2D randMap,coast;
+    uniform vec2 first,second;
+    uniform vec3 shapeA,shapeB,water;
+    vec2 samplePoint(vec2 p,vec3 shape){
+      float dx=shape.x*cos(p.y*.92);
+      float w=shape.y+shape.z*sin(p.y*.75);
+      float x=p.x;
+      for(int i=0;i<3;i++){
+        float f=smoothstep(3.,7.5,abs(x));
+        x=(p.x-dx*f)/mix(1.,w,f);
+      }
+      return vec2(x,p.y);
+    }
     uniform float time,snow,evening;
     float noise2d(vec2 p){
       vec2 i=floor(p),f=fract(p);
@@ -94,7 +111,9 @@ export function sea() {
       float c=noise2d(q*1.74+vec2(-t*.55,t*.9)+b*.7);
       float e=noise2d(q*3.1+t*.67+a);
       float rip=.47*b+.34*c+.19*e;
-      vec3 shore=texture2D(coast,p/32.+.5).rgb;
+      vec2 pa=p-first,pb=p-second;
+      vec2 uv=dot(pa,pa)<dot(pb,pb)?samplePoint(pa,shapeA):samplePoint(pb,shapeB);
+      vec3 shore=texture2D(coast,uv/32.+.5).rgb;
       float d=shore.r*7.-1.;
       float rock=shore.g*3.-1.;
       float shallow=1.-smoothstep(.15,3.22,d+(.4-a)*1.25);
@@ -103,7 +122,7 @@ export function sea() {
       hue=mix(hue,vec3(.51,.91,.816),1.-smoothstep(.23,1.52,d+.35*(rip-.5)));
       hue=mix(hue,vec3(.84,.941,.74),shore.b*.92);
       hue+=vec3(.092,.048,.045)*(a-.5)+vec3(.13,.084,.085)*(rip-.5);
-      hue=mix(hue,vec3(.77,.87,.94)+.16*(farLight-.55),snow*.48);
+      hue*=water; hue=mix(hue,vec3(.77,.87,.94)+.16*(farLight-.55),snow*.48);
       float sunset=1.-smoothstep(1.,11.,abs(p.x+5.9-2.8*(b-.5)));
       hue=mix(hue,mix(vec3(.24,.38,.584),vec3(1.,.638,.406),farLight*(.6+.5*sunset))+.168*(rip-.5),evening);
       float dist=min(d,rock);

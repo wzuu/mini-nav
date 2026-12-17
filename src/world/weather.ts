@@ -33,7 +33,7 @@ function flakes() {
   cloud.frustumCulled = false
   return cloud
 }
-function chimneySmoke(chimneys: T.Vector3[]) {
+export function chimneySmoke(chimneys: T.Vector3[]) {
   const r = random(708)
   const b = new Batch(),
     phases: number[] = []
@@ -132,16 +132,53 @@ function gull() {
   })
   return { g, wings }
 }
-export function weather(scene: T.Scene, chimneys: T.Vector3[]) {
-  const snow = flakes(),
-    smoke = chimneySmoke(chimneys)
-  scene.add(snow, smoke, glints())
+
+function rainfall() {
+  const r = random(319),
+    vertices = []
+  for (let i = 0; i < 3450; i++) {
+    const x = r() * 40 - 20,
+      z = r() * 44 - 22,
+      y = r() * 16
+    vertices.push(x, y, z, 0, x, y, z, 1)
+  }
+  const data = new T.InterleavedBuffer(new Float32Array(vertices), 4)
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.InterleavedBufferAttribute(data, 3, 0))
+  geo.setAttribute('tip', new T.InterleavedBufferAttribute(data, 1, 3))
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { ...sunMix },
+    vertexShader: `attribute float tip; uniform float time,storm; varying float opacity;
+ void main(){
+ vec3 p=position;
+ p.y=mod(p.y-time*(6.+fract(p.x)*3.),16.);
+ p.x-=p.y*(.14+.14*storm);
+ p+=tip*vec3(-.04-.08*storm,.24+.19*storm,0.);
+ opacity=(1.-tip*.95)*smoothstep(0.,.5,p.y);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+ }`,
+    fragmentShader: `uniform float rain; varying float opacity;
+ void main(){gl_FragColor=vec4(.8,.92,1.,rain*opacity*.83);}`,
+  })
+  const drops = new T.LineSegments(geo, mat)
+  drops.frustumCulled = false
+  return drops
+}
+export function weather(scene: T.Scene) {
+  const snow = flakes()
+  const drops = rainfall(),
+    stars = glints()
+  scene.add(snow, stars, drops)
   const birds = Array.from({ length: 3 }, () => gull())
   birds.forEach(({ g }, i) => {
     scene.add(g)
     g.scale.setScalar(0.81 - 0.138 * i)
   })
   return function update(t: number) {
+    drops.visible = sunMix.rain.value > 0.005
+    stars.visible = sunMix.overcast.value < 0.32
     snow.visible = sunMix.snow.value > 0.005
     birds.forEach(({ g, wings }, i) => {
       const a = t * 0.072 + i * 0.18 + (i === 2 ? 0.35 : 3.26),

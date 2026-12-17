@@ -383,5 +383,5 @@ export function createHarbour() {
     }
   }
   update(0)
-  return { root, update }
+  return { root, update, boat }
 }

@@ -136,7 +136,17 @@ export function batchStatic(root: T.Object3D) {
   if (b.p.length)
     root.add(b.mesh(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide })))
 }
-export const sunMix = { snow: { value: 0 }, evening: { value: 0 }, time: { value: 0 } }
+export const sunMix = {
+  night: { value: 0 },
+  dawn: { value: 0 },
+  rain: { value: 0 },
+  mist: { value: 0 },
+  overcast: { value: 0 },
+  storm: { value: 0 },
+  snow: { value: 0 },
+  evening: { value: 0 },
+  time: { value: 0 },
+}
 export function frosted(m: T.Mesh, amount: number) {
   const mat = m.material as T.MeshStandardMaterial
   mat.onBeforeCompile = (shader) => {

@@ -1,3 +1,4 @@
+import { contours } from '../islands'
 import * as T from 'three'
 import { rand, random, TAU, pick, smooth, clamp, tint, Batch, frosted, type Point } from './base'
 
@@ -122,14 +123,17 @@ export function isPath(x: number, z: number, pad = 0) {
   return curves.some(({ pts, w }) => pts.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < (w * 0.53 + pad) ** 2))
 }
 
-function paint() {
+function paint(id: number) {
+  const groundColors = ['#a1bd50', '#79b75b', '#f4cd81', '#eaf7ff', '#e59c5b', '#6888b5']
+  const laneColors = ['#f3ca79', '#edc99f', '#ffe4aa', '#b7dafa', '#ffc777', '#b5a4ce']
+  const base = groundColors[id]
   const r = random(1273)
   const canvas = document.createElement('canvas'),
-    s = (canvas.width = canvas.height = 1536)
+    s = (canvas.width = canvas.height = id ? 896 : 1536)
   const c = canvas.getContext('2d')!
   c.scale(s / 20, s / 20)
   c.translate(10, 10)
-  c.fillStyle = '#a1bd50'
+  c.fillStyle = base
   c.fillRect(-10, -10, 20, 20)
   function spot(x: number, z: number, rad: number, color: string) {
     const g = c.createRadialGradient(x, z, 0, x, z, rad)
@@ -143,7 +147,9 @@ function paint() {
       18 * r() - 9,
       13 * r() - 6.5,
       r() * 1.7 + 0.3,
-      ['#86b34a', '#b5ca53', '#7bad45', '#c4cd59', '#91b845'][i % 5],
+      id
+        ? '#' + tint(base, 0.83 + r() * 0.33).getHexString()
+        : ['#86b34a', '#b5ca53', '#7bad45', '#c4cd59', '#91b845'][i % 5],
     )
   }
   for (const [x, z] of [
@@ -154,10 +160,10 @@ function paint() {
     [1.7, 4.7],
     [-3, 4],
   ])
-    spot(x, z, 2.5, '#709e49')
-  spot(0.6, 6.1, 3.85, '#f9d680')
-  spot(0.15, 5.35, 2.1, '#ffde87')
-  for (let i = 0; i < 19000; i++) {
+    spot(x, z, 2.5, id ? base : '#709e49')
+  if (id !== 3 && id !== 5) spot(0.6, 6.1, 3.85, '#f9d680')
+  if (id !== 3 && id !== 5) spot(0.15, 5.35, 2.1, '#ffde87')
+  for (let i = 0; i < (id ? 6700 : 19000); i++) {
     c.fillStyle = r() < 0.5 ? '#edf55d35' : '#53691e15'
     c.beginPath()
     c.ellipse(18 * r() - 9, 13 * r() - 6.5, r() * 0.057 + 0.007, r() * 0.031 + 0.006, r(), 0, TAU)
@@ -166,7 +172,9 @@ function paint() {
   // Rounded paths share their center lines with the walkers.
   for (let t = 0; t < 3; t++)
     for (const { w, pts } of curves) {
-      c.fillStyle = ['#a38c43a3', '#e5b35d', '#f3ca79'][t]
+      c.fillStyle = id
+        ? '#' + tint(laneColors[id], [0.74, 0.884, 1][t]).getHexString()
+        : ['#a38c43a3', '#e5b35d', '#f3ca79'][t]
       pts.forEach(({ x, y }, i) => {
         const radius = w * (0.5 + 0.035 * Math.sin(i * 0.39) + r() * 0.055 + (1 - t) * 0.061)
         c.beginPath()
@@ -192,18 +200,25 @@ function paint() {
       )
       c.fill()
     }
-  for (const { x, z, kind } of buildings) {
-    spot(x, z, kind === 'mill' ? 2.27 : 2.89, '#6d5129')
-    spot(x, z, kind === 'mill' ? 1.96 : 2.53, '#754321')
-  }
-  for (const [x, z, rad] of shadeSpots) spot(x, z, rad, '#4a552b')
+  if (!id)
+    for (const { x, z, kind } of buildings) {
+      spot(x, z, kind === 'mill' ? 2.27 : 2.89, '#6d5129')
+      spot(x, z, kind === 'mill' ? 1.96 : 2.53, '#754321')
+    }
+  for (const [x, z, rad] of shadeSpots)
+    spot(x, z, rad, ['#4a552b', '#49572b', '#bd783c', '#96afce', '#b55226', '#384183'][id])
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   return map
 }
 export const shadeSpots: number[][] = []
-export function makeGround() {
+export function coastX(x: number, z: number, id: number) {
+  const [offset, width, taper] = contours[id]
+  const dx = offset * Math.cos(z * 0.92) + x * (width - 1 + taper * Math.sin(z * 0.75))
+  return x + dx * smooth(3, 7.5, Math.abs(x))
+}
+export function makeGround(id = 0) {
   const g = new T.Group()
   const res = 196,
     sides = 79
@@ -230,7 +245,7 @@ export function makeGround() {
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setIndex(idx)
   geo.computeVertexNormals()
-  const floor = new T.Mesh(geo, new T.MeshStandardMaterial({ map: paint(), roughness: 1 }))
+  const floor = new T.Mesh(geo, new T.MeshStandardMaterial({ map: paint(id), roughness: 1 }))
   floor.receiveShadow = true
   g.add(frosted(floor, 0.85))
 
@@ -339,6 +354,20 @@ export function makeGround() {
     const y = radial(x, z) < 0.99 ? ground(x, z) : Math.max(0, ground(x, z) - 0.1 - (radial(x, z) - 1) * 2.8)
     stone(x, y, z, s, s * 0.57, s * 0.8, pick(['#eac182', '#ffe4a6', '#fff0d3', '#bc9160']), rand() * 5)
   }
-  g.add(frosted(b.mesh(), 0.65))
+
+  const rocks = b.mesh()
+  ;(rocks.material as T.MeshStandardMaterial).color.set(
+    ['#ffffff', '#d6e0e9', '#ffdeac', '#bfdffa', '#ffad75', '#b9acff'][id],
+  )
+  g.add(frosted(rocks, 0.65))
+  if (id) {
+    for (const part of [floor, rocks]) {
+      const attr = part.geometry.attributes.position
+      for (let i = 0; i < attr.count; i++) {
+        attr.setX(i, coastX(attr.getX(i), attr.getZ(i), id))
+      }
+      part.geometry.computeVertexNormals()
+    }
+  }
   return g
 }

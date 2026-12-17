@@ -1,4 +1,6 @@
+import { wrap, lastIsland } from './islands'
 import './style.css'
+import { useNewTab } from './preferences'
 import { createWorld } from './world/scene'
 import { defaults, isPeopleKey, readPeople, savePeople, type Resident } from './bookmarks'
 import { createUI, el } from './chrome'
@@ -19,6 +21,10 @@ const world = webgl
         hide: () => {},
       },
       setTheme: () => {},
+      slide: () => {},
+      cancelSlide: () => {},
+      moving: () => false,
+      boatAt: () => false,
     }
 const { people, view } = world
 let residents = readPeople()
@@ -52,6 +58,15 @@ function open(url: string) {
   navigating = true
   el('#tip').classList.add('visit')
   tone(880)
+  if (useNewTab()) {
+    window.open(url, '_blank', 'noopener,noreferrer')
+    window.setTimeout(() => {
+      navigating = false
+      el('#tip').classList.remove('visit')
+      ui.clear()
+    }, 160)
+    return
+  }
   window.setTimeout(() => location.assign(url), 150)
 }
 window.addEventListener('pageshow', () => {
@@ -93,7 +108,26 @@ function change(data: Resident[], added = '') {
     }, 1900)
   })
 }
+let island = lastIsland()
+function travel(n: number, dir?: number) {
+  if (!webgl) return
+  ui.clear()
+  el('#nextBoat').hidden = true
+  if (n === island) {
+    if (axis === 'slide') world.cancelSlide()
+    return
+  }
+  world.slide(n, dir ?? (wrap(n - island) <= 3 ? 1 : -1))
+  island = n
+  ui.mark(true)
+  tone(490)
+  try {
+    localStorage.setItem('islet.island', String(n))
+  } catch {}
+}
 const ui = createUI({
+  travel,
+  current: () => island,
   data: () => residents,
   change,
   season: world.setTheme,
@@ -116,6 +150,7 @@ if (!webgl) {
   el('#fallback-list').onclick = () => el('#manage').click()
   el('.choose').hidden = true
   el('#hide').hidden = true
+  el('#atlas').hidden = true
 }
 window.addEventListener('storage', (e) => {
   if (isPeopleKey(e.key)) {
@@ -129,6 +164,14 @@ const pressed = new Map<number, { x: number; y: number }>()
 let start = { x: 0, y: 0, yaw: 0, pitch: 0 },
   dragging = false,
   down: Resident | undefined
+let axis = '',
+  delta = 0,
+  boat = false
+function abortSwipe() {
+  if (axis === 'slide') world.cancelSlide()
+  axis = ''
+  delta = 0
+}
 let previousDistance = 0,
   longPress = 0
 function distance() {
@@ -144,6 +187,8 @@ function hit(e: PointerEvent | MouseEvent) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (navigating || e.button !== 0) return
+  el('#nextBoat').hidden = true
+  if (world.moving() && !pressed.size && axis !== 'slide') return
   if (ui.blocked()) {
     ui.clear()
     return
@@ -152,6 +197,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId)
   if (pressed.size > 1) {
     dragging = true
+    abortSwipe()
     previousDistance = distance()
     highlight()
     clearTimeout(longPress)
@@ -159,6 +205,9 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   start = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }
   dragging = false
+  axis = e.shiftKey ? 'rotate' : ''
+  delta = 0
+  boat = world.boatAt(e.clientX, e.clientY)
   down = ui.quiet() ? undefined : hit(e)
   if (down) {
     highlight(down)
@@ -175,7 +224,18 @@ canvas.addEventListener('pointermove', (e) => {
   if (navigating) return
   const { clientX: x, clientY: y } = e
   if (!pressed.has(e.pointerId)) {
-    if (!ui.blocked() && !ui.quiet() && e.pointerType === 'mouse') highlight(hit(e))
+    if (!world.moving() && !ui.blocked() && !ui.quiet() && e.pointerType === 'mouse') {
+      const p = hit(e)
+      highlight(p)
+      const onBoat = !p && world.boatAt(x, y)
+      canvas.classList.toggle('aiming', !!p || onBoat)
+      const hint = el('#nextBoat')
+      hint.hidden = !onBoat
+      if (onBoat) {
+        hint.style.left = x + 'px'
+        hint.style.top = y - 20 + 'px'
+      }
+    }
     return
   }
   pressed.set(e.pointerId, { x, y })
@@ -192,13 +252,26 @@ canvas.addEventListener('pointermove', (e) => {
   clearTimeout(longPress)
   canvas.classList.add('dragging')
   highlight()
-  view.yaw = Math.max(-0.51, Math.min(0.51, start.yaw - dx * 0.0046))
+  if (!axis) axis = Math.abs(dx) > Math.abs(dy) ? 'slide' : 'tilt'
+  if (axis === 'slide') {
+    delta = dx
+    if (Math.abs(dx) < 3) {
+      world.cancelSlide()
+      return
+    }
+    const dir = dx < 0 ? 1 : -1
+    world.slide(wrap(island + dir), dir, Math.min(0.96, Math.abs(dx) / (innerWidth * 0.72)))
+    return
+  }
+  if (axis === 'rotate') view.yaw = Math.max(-0.51, Math.min(0.51, start.yaw - dx * 0.0046))
   view.pitch = Math.max(0.46, Math.min(0.705, start.pitch + dy * 0.0028))
 })
 canvas.addEventListener('pointerleave', () => {
+  el('#nextBoat').hidden = true
   if (!pressed.size) highlight()
 })
 canvas.addEventListener('pointercancel', () => {
+  abortSwipe()
   pressed.clear()
   previousDistance = 0
   clearTimeout(longPress)
@@ -210,7 +283,18 @@ canvas.addEventListener('pointerup', (e) => {
   previousDistance = 0
   clearTimeout(longPress)
   canvas.classList.remove('dragging')
+  if (axis === 'slide') {
+    const dir = delta < 0 ? 1 : -1
+    if (Math.abs(delta) > Math.min(innerWidth * 0.16, 112)) travel(wrap(island + dir), dir)
+    else world.cancelSlide()
+    axis = ''
+    return
+  }
   if (dragging || ui.blocked()) return
+  if (boat && !down) {
+    travel(wrap(island + 1), 1)
+    return
+  }
   if (ui.quiet()) {
     ui.restore()
     return
@@ -230,7 +314,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault()
   clearTimeout(longPress)
-  if (ui.blocked() || ui.quiet() || (dragging && pressed.size)) return
+  if (world.moving() || ui.blocked() || ui.quiet() || (dragging && pressed.size)) return
   const p = hit(e)
   if (p) ui.form(p)
 })
@@ -245,7 +329,66 @@ canvas.addEventListener(
   },
   { passive: false },
 )
+let previous: Resident[] = []
+window.addEventListener('storage', (e) => {
+  if (e.key === 'islet.labels') el('#ui').dataset.labels = e.newValue || 'on'
+})
+const labels = el('#labels')
 function track() {
+  labels.hidden = world.moving()
+  if (!labels.hidden && !document.hidden && !ui.quiet() && el('#ui').dataset.labels !== 'off') {
+    if (previous !== residents) {
+      previous = residents
+      labels.replaceChildren(
+        ...residents.map((p) => {
+          const span = document.createElement('span')
+          span.textContent = p.nickname || p.name
+          return span
+        }),
+      )
+    }
+    const boxes: number[][] = []
+    const nodes = Array.from(labels.children) as HTMLElement[]
+    const widths = nodes.map((node) => node.offsetWidth || 60)
+    const compact = innerWidth < 660
+    const height = compact ? 17 : 21
+    // Reserve room for faces when two villagers pass one another.
+    for (const p of residents) {
+      const a = people.anchor(p.id)
+      if (a) boxes.push([a.x, a.y + 11 + a.unit * 0.5 + height / 2, a.unit * 0.5])
+    }
+    residents.forEach((p, i) => {
+      const node = labels.children[i] as HTMLElement,
+        a = people.anchor(p.id)
+      node.hidden = !a || p.id === hovering || p.id === announce
+      if (!a || node.hidden) return
+      const width = widths[i]
+      let x = a.x,
+        y = a.y + 10
+      // Prefer a small horizontal displacement over stacking distant labels.
+      for (let row = 0; row <= boxes.length; row++) {
+        const close = boxes.filter(([, v]) => Math.abs(v - y) < height)
+        const space = (w: number) => (w + width) / 2 + 3
+        const options = [a.x, ...close.flatMap(([u, , w]) => [u - space(w), u + space(w)])]
+        const best = options
+          .filter(
+            (cx) =>
+              Math.abs(cx - a.x) <= width * 0.57 + 4 &&
+              close.every(([u, , w]) => Math.abs(cx - u) >= space(w)),
+          )
+          .sort((l, r) => Math.abs(l - a.x) - Math.abs(r - a.x))[0]
+        if (best !== undefined) {
+          x = best
+          break
+        }
+        y -= height
+      }
+      boxes.push([x, y, width])
+      node.style.transform =
+        'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
+    })
+  }
+
   if (!document.hidden && (hovering || announce)) updateAnchor()
   requestAnimationFrame(track)
 }

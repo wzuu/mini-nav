@@ -1,9 +1,16 @@
+import { islands, wrap } from './islands'
+import { preferences, searchURL } from './preferences'
 import {
   createElement,
-  Sun,
-  CloudSnow,
-  Sunset,
-  ChevronDown,
+  Settings,
+  Map as MapIcon,
+  Wheat,
+  Flower2,
+  TreePalm,
+  MountainSnow,
+  Landmark,
+  Telescope,
+  Ship,
   VolumeX,
   Volume2,
   EyeOff,
@@ -25,7 +32,8 @@ import {
 } from 'lucide'
 import { areas, roles, palette, normalize, type Resident, type Area } from './bookmarks'
 import { createPortrait } from './portrait'
-import type { Theme } from './world/scene'
+import type { Theme, Period } from './world/scene'
+import { setupClimate } from './climate'
 import {
   siBaidu,
   siGithub,
@@ -52,16 +60,6 @@ function svg(icon: IconNode, size = 20) {
 }
 function button(id: string, label: string, icon: IconNode, size = 20) {
   return `<button id="${id}" type="button" class="icon" aria-label="${label}" data-hint="${label}">${svg(icon, size)}</button>`
-}
-const themes: Record<Theme, [IconNode, string]> = {
-  autumn: [Sun, '秋日暖阳'],
-  snow: [CloudSnow, '初雪'],
-  dusk: [Sunset, '黄昏'],
-}
-const names = Object.keys(themes) as Theme[]
-function themeLabel(name: Theme) {
-  const [icon, text] = themes[name]
-  return `<span class="sky ${name}">${svg(icon, 21)}</span><span>${text}</span>`
 }
 const logos: Record<string, SimpleIcon> = {
   'baidu.com': siBaidu,
@@ -93,9 +91,11 @@ function website(p: Resident) {
 }
 
 export function createUI(options: {
+  current: () => number
+  travel: (n: number) => void
   data: () => Resident[]
   change: (data: Resident[], added?: string) => void
-  season: (theme: Theme) => void
+  season: (theme: Theme, period: Period) => void
   tone: (frequency?: number) => void
   mute: (enabled: boolean) => void
   resetView: () => void
@@ -103,14 +103,18 @@ export function createUI(options: {
   open: (url: string) => void
   unhover: () => void
 }) {
+  const areasHere = () => {
+    const [field, mill, bakery] = islands[options.current()].areas
+    return { ...areas, field, mill, bakery }
+  }
+  const symbols = [Wheat, Flower2, TreePalm, MountainSnow, Landmark, Telescope]
   const main = el('#ui')
   main.innerHTML = `
-    <div id="clock"><time></time><span id="date"></span></div>
+    <div id="labels"></div><div id="clock"><time></time><span id="date"></span></div>
     <div class="top">
       <div class="choose">
-        <button id="theme" class="glass" aria-expanded="false" aria-label="切换时段" aria-controls="seasons"></button>
+        <button id="theme" class="glass" aria-expanded="false" aria-label="天气与时段" aria-controls="seasons"></button>
         <div id="seasons" class="glass panel" hidden>
-          ${names.map((n) => `<button data-theme="${n}">${themeLabel(n)}${svg(Check, 16)}</button>`).join('')}
         </div>
       </div>
       ${button('sound', '开启音效', VolumeX)}
@@ -119,17 +123,29 @@ export function createUI(options: {
     <nav id="controls" aria-label="岛屿导航" class="glass">
       <button id="find" aria-label="搜索" data-hint="搜索或输入网址">${svg(Search, 21)} <span>搜索</span> <kbd>/</kbd></button>
       <i></i>
+      ${button('atlas', '切换小岛 · 1–6', MapIcon, 21)}
+      <div id="routes" class="glass panel" hidden>
+      <strong>选择小岛</strong>
+      <div>${islands.map(({ name, color, tint }, i) => `<button data-island="${i}" style="--ink:${color};--paper:${tint}"><span>${svg(symbols[i], 20)}</span>${name}<small>${i + 1}</small></button>`).join('')}</div>
+      <p>左右拖动切岛 · 点击小船前往下一岛</p>
+      </div>
       ${button('manage', '管理村民', UsersRound, 22)}
       ${button('add', '新增村民', Plus, 24)}
     </nav>
+    ${button('settings', '首页设置', Settings, 21)}
     <form id="searchbar" hidden class="glass panel" role="search">
       ${svg(Search, 22)}<input name="query" aria-label="搜索或输入网址" placeholder="搜索或输入网址" type="text" autocomplete="off" spellcheck="false">
       <button type="submit" class="icon" aria-label="前往">${svg(ArrowRight)}</button>
     </form>
+    <div id="arrival" hidden class="glass"></div>
+    <div id="nextBoat" hidden class="glass">${svg(Ship, 16)}<span></span></div>
     <aside id="tip" class="glass" hidden></aside>
     <div id="note" role="status" hidden></div>
     <dialog aria-labelledby="modal-heading" class="glass" id="modal"></dialog>
   `
+  try {
+    main.dataset.labels = localStorage.getItem('islet.labels') || 'on'
+  } catch {}
   const controls = el('#controls'),
     list = el('#seasons'),
     theme = el('#theme')
@@ -140,7 +156,6 @@ export function createUI(options: {
     sound = el('#sound')
   const preview = createPortrait()
   let sounds = false,
-    season: Theme = 'autumn',
     timeout = 0
   let quiet = false
   const now = () => {
@@ -175,7 +190,39 @@ export function createUI(options: {
     controls.hidden = false
     query.value = ''
   }
+  const atlas = el('#atlas'),
+    routes = el('#routes')
+  let timer = 0
+  function mark(arrived = false) {
+    const i = options.current()
+    atlas.dataset.number = String(i + 1)
+    atlas.setAttribute('aria-label', '切换小岛，当前' + islands[i].name)
+    el('#nextBoat span').textContent = '前往' + islands[wrap(i + 1)].name
+    routes.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
+    if (arrived && !quiet) {
+      const tag = el('#arrival')
+      tag.innerHTML = svg(symbols[i], 18) + ' ' + (i + 1) + ' · ' + islands[i].name
+      tag.hidden = false
+      clearTimeout(timer)
+      timer = window.setTimeout(() => (tag.hidden = true), 1440)
+    }
+  }
+  mark()
+  atlas.onclick = () => {
+    const opening = routes.hidden
+    clear()
+    routes.hidden = !opening
+    atlas.setAttribute('aria-expanded', String(opening))
+  }
+  for (const [i, b] of routes.querySelectorAll('button').entries())
+    b.onclick = () => {
+      clear()
+      options.travel(i)
+    }
   function closeMenu() {
+    el('#nextBoat').hidden = true
+    routes.hidden = true
+    atlas.setAttribute('aria-expanded', 'false')
     list.hidden = true
     theme.setAttribute('aria-expanded', 'false')
   }
@@ -184,21 +231,7 @@ export function createUI(options: {
     closeMenu()
     hideSearch()
   }
-  function setSeason(t: Theme) {
-    season = t
-    document.body.dataset.season = t
-    theme.innerHTML = themeLabel(t) + svg(ChevronDown, 14)
-    options.season(t)
-    list
-      .querySelectorAll('button')
-      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === t)))
-    closeMenu()
-  }
-  try {
-    const saved = localStorage.getItem('islet.theme')
-    if (names.includes(saved as Theme)) season = saved as Theme
-  } catch {}
-  setSeason(season)
+  setupClimate(theme, list, options.season, closeMenu)
   theme.onclick = () => {
     if (!list.hidden) {
       closeMenu()
@@ -208,16 +241,8 @@ export function createUI(options: {
     list.hidden = false
     theme.setAttribute('aria-expanded', 'true')
   }
-  for (const name of names)
-    el(`[data-theme="${name}"]`).onclick = () => {
-      setSeason(name)
-      options.tone(550)
-      try {
-        localStorage.setItem('islet.theme', name)
-      } catch {}
-    }
   document.addEventListener('pointerdown', (e) => {
-    if (!(e.target as Element).closest('.choose')) closeMenu()
+    if (!(e.target as Element).closest('.choose,#atlas,#routes')) closeMenu()
   })
   sound.onclick = () => {
     sounds = !sounds
@@ -263,10 +288,11 @@ export function createUI(options: {
       query.focus()
       return
     }
-    const target = normalize(s) ?? 'https://www.baidu.com/s?wd=' + encodeURIComponent(s)
+    const target = normalize(s) ?? searchURL(s)
     options.open(target)
   }
   document.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement && e.key !== 'Escape') return
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || modal.open) return
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -276,6 +302,11 @@ export function createUI(options: {
       return
     }
     if (!search.hidden || e.repeat) return
+    if (/^[1-6]$/.test(e.key)) {
+      clear()
+      options.travel(Number(e.key) - 1)
+      return
+    }
     if (e.key.toLowerCase() === 'h') {
       hide(!quiet)
       return
@@ -332,12 +363,20 @@ export function createUI(options: {
     dialog(
       '岛上村民',
       `
-      <div id="list"></div>
+      <label class="switch">显示头顶昵称<input type="checkbox" id="showNames"></label><div id="list"></div>
       <div class="actions">
         <button id="restore" class="subtle">${svg(RotateCcw, 16)}恢复默认</button>
         <button id="create" class="primary">${svg(UserRoundPlus, 17)}新增村民</button>
       </div>`,
     )
+    const toggle = el<HTMLInputElement>('#showNames')
+    toggle.checked = main.dataset.labels !== 'off'
+    toggle.onchange = () => {
+      main.dataset.labels = toggle.checked ? 'on' : 'off'
+      try {
+        localStorage.setItem('islet.labels', main.dataset.labels)
+      } catch {}
+    }
     const container = el('#list')
     for (const p of options.data()) {
       const row = document.createElement('div')
@@ -348,7 +387,7 @@ export function createUI(options: {
       link.title = p.url
       link.onclick = () => options.open(p.url)
       const area = document.createElement('span')
-      area.textContent = areas[p.area]
+      area.textContent = areasHere()[p.area]
       const edit = document.createElement('button')
       edit.className = 'icon'
       edit.innerHTML = svg(Pencil, 17)
@@ -395,6 +434,7 @@ export function createUI(options: {
       <form id="resident">
         <div class="fields">
           <label>网站名称<input name="name" required placeholder="例如，海岛日记" autocomplete="off" maxlength="48"></label>
+          <label>村民昵称<input name="nickname" maxlength="16" placeholder="留空使用网站名称" autocomplete="off"></label>
           <label>网站链接<div class="address">${svg(Globe2, 17)}<input name="url" type="text" required inputmode="url" placeholder="https://example.com" autocomplete="off" spellcheck="false" maxlength="4096"></div></label>
           <div class="character">
             <div id="portrait"></div>
@@ -406,7 +446,7 @@ export function createUI(options: {
               <div class="dyes">${['帽子', '服装'].map((n, i) => `<label><input id="${i ? 'coat' : 'hat'}" aria-label="${n}颜色" type="color">${n}</label>`).join('')}</div>
             </div>
           </div>
-          <fieldset><legend>活动区域</legend><div class="zones">${Object.entries(areas)
+          <fieldset><legend>活动区域</legend><div class="zones">${Object.entries(areasHere())
             .map(([v, n]) => `<button type="button" data-zone="${v}">${n}</button>`)
             .join('')}</div></fieldset>
         </div>
@@ -420,6 +460,8 @@ export function createUI(options: {
     const name = el<HTMLInputElement>('[name="name"]'),
       url = el<HTMLInputElement>('[name="url"]')
     name.value = p.name
+    const nickname = el<HTMLInputElement>('[name="nickname"]')
+    nickname.value = p.nickname || ''
     url.value = p.url
     name.oninput = url.oninput = () => {
       name.setCustomValidity('')
@@ -473,6 +515,7 @@ export function createUI(options: {
         url.reportValidity()
         return
       }
+      p.nickname = nickname.value.trim()
       p.name = name.value.trim()
       p.url = valid
       const data = options.data()
@@ -484,12 +527,14 @@ export function createUI(options: {
   }
   el('#add').onclick = () => form()
   el('#manage').onclick = manage
+  preferences(dialog, message)
   return {
     form,
     showTip,
     placeTip,
     message,
-    blocked: () => modal.open || !search.hidden || !list.hidden,
+    mark,
+    blocked: () => !routes.hidden || modal.open || !search.hidden || !list.hidden,
     quiet: () => quiet,
     restore: () => hide(false),
     clear,
