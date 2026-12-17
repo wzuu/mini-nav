@@ -1,0 +1,163 @@
+import type { Role } from './world/person'
+export const areas = { field: '麦田', mill: '风车', bakery: '面包房', dock: '码头' }
+export const roles = { farmer: '农夫', baker: '面包师', sailor: '水手', postman: '邮差', gardener: '园丁' }
+export type Area = keyof typeof areas
+export interface Resident {
+  id: string
+  name: string
+  url: string
+  role: Role
+  area: Area
+  hat: string
+  coat: string
+}
+
+export const palette = [
+  '#ee5845',
+  '#ffbd32',
+  '#fff1d2',
+  '#75ad66',
+  '#3e99ad',
+  '#325da5',
+  '#9264b5',
+  '#ed8d92',
+  '#a76236',
+]
+export const defaults: Resident[] = [
+  {
+    id: '1',
+    name: '百度',
+    url: 'https://www.baidu.com/',
+    role: 'farmer',
+    area: 'field',
+    hat: '#ffcf56',
+    coat: '#4385be',
+  },
+  {
+    id: '2',
+    name: '哔哩哔哩',
+    url: 'https://www.bilibili.com/',
+    role: 'gardener',
+    area: 'field',
+    hat: '#ef6256',
+    coat: '#ffeeab',
+  },
+  {
+    id: '3',
+    name: 'Google',
+    url: 'https://www.google.com/',
+    role: 'farmer',
+    area: 'field',
+    hat: '#efb537',
+    coat: '#e96333',
+  },
+  {
+    id: '4',
+    name: 'GitHub',
+    url: 'https://github.com/',
+    role: 'postman',
+    area: 'mill',
+    hat: '#3766bb',
+    coat: '#2e70b9',
+  },
+  {
+    id: '5',
+    name: '知乎',
+    url: 'https://www.zhihu.com/',
+    role: 'gardener',
+    area: 'mill',
+    hat: '#bb5553',
+    coat: '#4b935e',
+  },
+  {
+    id: '6',
+    name: '小红书',
+    url: 'https://www.xiaohongshu.com/',
+    role: 'baker',
+    area: 'bakery',
+    hat: '#fff6e5',
+    coat: '#f05942',
+  },
+  {
+    id: '7',
+    name: '豆瓣',
+    url: 'https://www.douban.com/',
+    role: 'farmer',
+    area: 'bakery',
+    hat: '#80b757',
+    coat: '#32918b',
+  },
+  {
+    id: '8',
+    name: 'YouTube',
+    url: 'https://www.youtube.com/',
+    role: 'baker',
+    area: 'bakery',
+    hat: '#fff4d8',
+    coat: '#478aae',
+  },
+  {
+    id: '9',
+    name: '维基百科',
+    url: 'https://zh.wikipedia.org/',
+    role: 'sailor',
+    area: 'dock',
+    hat: '#fff7ed',
+    coat: '#376a9b',
+  },
+  {
+    id: '10',
+    name: 'Gmail',
+    url: 'https://mail.google.com/',
+    role: 'postman',
+    area: 'dock',
+    hat: '#db4335',
+    coat: '#e6553b',
+  },
+]
+const key = 'islet.people.v1'
+export function normalize(raw: string) {
+  const input = raw.trim()
+  if (!input || /[\s\\]/.test(input)) return null
+  const local = /^(?:localhost|127(?:\.\d+){3}|\[::1\])(?=[:/?#]|$)/i.test(input)
+  const absolute = /^https?:\/\//i.test(input)
+  try {
+    const u = new URL(absolute ? input : (local ? 'http://' : 'https://') + input)
+    if (!['https:', 'http:'].includes(u.protocol) || !u.hostname || u.password || u.username) return null
+    if (!absolute && !local && !u.hostname.includes('.') && !u.hostname.startsWith('[')) return null
+    return u.href
+  } catch {
+    return null
+  }
+}
+export function readPeople(): Resident[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (
+      Array.isArray(data) &&
+      data.every(
+        (p) =>
+          p &&
+          typeof p.name === 'string' &&
+          typeof p.id === 'string' &&
+          Object.hasOwn(roles, p.role) &&
+          Object.hasOwn(areas, p.area) &&
+          typeof p.url === 'string' &&
+          normalize(p.url) === p.url &&
+          /^#[a-f\d]{6}$/i.test(p.hat) &&
+          /^#[a-f\d]{6}$/i.test(p.coat),
+      )
+    )
+      return data
+  } catch {}
+  return defaults.slice()
+}
+export function savePeople(people: Resident[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(people))
+    return true
+  } catch {
+    return false
+  }
+}
+export const isPeopleKey = (k: string | null) => k === key

@@ -1,0 +1,30 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+
+const read = (file) => readFileSync(file, 'utf8')
+const credits = ['three/LICENSE', 'lucide/LICENSE', 'simple-icons/LICENSE.md', 'simple-icons/DISCLAIMER.md']
+  .map((file) => file + '\n' + read('node_modules/' + file))
+  .join('\n\n')
+writeFileSync('dist/THIRD_PARTY.txt', credits)
+const offline = read('dist/index.html')
+  .replace(
+    '<link rel="icon" type="image/svg+xml" href="./mill.svg">',
+    () =>
+      '<link rel="icon" href="data:image/svg+xml;base64,' +
+      Buffer.from(read('dist/mill.svg')).toString('base64') +
+      '">',
+  )
+  .replace(
+    /<script [^>]*src="\.\/(assets\/[^"]+\.js)"[^>]*><\/script>/,
+    (_, path) =>
+      '<script type="module">' + read('dist/' + path).replace(/<\/script/gi, '<\\/script') + '</script>',
+  )
+  .replace(
+    /<link rel="stylesheet" [^>]*href="\.\/(assets\/[^"]+\.css)"[^>]*>/,
+    (_, path) => '<style>' + read('dist/' + path) + '</style>',
+  )
+if (/(?:src|href)="\.\/assets\//.test(offline)) throw new Error('Unexpected non-inline resources')
+mkdirSync('output', { recursive: true })
+writeFileSync(
+  'output/一平方公里的王国.html',
+  offline + '\n<!--\n' + credits.replaceAll('--', '- -') + '\n-->',
+)
