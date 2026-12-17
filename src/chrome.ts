@@ -30,7 +30,8 @@ import {
   Globe2,
   type IconNode,
 } from 'lucide'
-import { areas, roles, palette, normalize, type Resident, type Area } from './bookmarks'
+import { islandRoles, jobs } from './jobs'
+import { areas, palette, normalize, type Resident, type Area } from './bookmarks'
 import { createPortrait } from './portrait'
 import type { Theme, Period } from './world/scene'
 import { setupClimate } from './climate'
@@ -421,15 +422,18 @@ export function createUI(options: {
     el('#create').onclick = () => form(undefined, manage)
   }
   function form(item?: Resident, back?: () => void) {
+    const local = islandRoles(options.current())
+    const choices = options.current() ? [...local, ...islandRoles(0)] : local
+    const first = local[0]
     const p: Resident = item
       ? { ...item }
       : {
           name: '',
           url: '',
           area: 'field',
-          role: 'farmer',
-          coat: '#325da5',
-          hat: '#ffbd32',
+          role: first,
+          coat: jobs[first].coat,
+          hat: jobs[first].hat,
           id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
         }
     dialog(
@@ -444,8 +448,8 @@ export function createUI(options: {
             <div id="portrait"></div>
             <div class="traits">
               <div><label for="job">职业</label><button type="button" id="random">${svg(Shuffle, 14)}随机外观</button></div>
-              <select id="job">${Object.entries(roles)
-                .map(([v, n]) => `<option value="${v}">${n}</option>`)
+              <select id="job">${choices
+                .map(v => `<option value="${v}">${jobs[v].name}</option>`)
                 .join('')}</select>
               <div class="dyes">${['帽子', '服装'].map((n, i) => `<label><input id="${i ? 'coat' : 'hat'}" aria-label="${n}颜色" type="color">${n}</label>`).join('')}</div>
             </div>
@@ -481,18 +485,24 @@ export function createUI(options: {
       preview.render(el('#portrait'), p)
     }
     refresh()
+    let customColors = !!item
     job.onchange = () => {
       p.role = job.value as Resident['role']
+      if (!customColors && options.current()) {
+        p.hat = jobs[p.role].hat
+        p.coat = jobs[p.role].coat
+      }
       refresh()
     }
     hat.oninput = coat.oninput = () => {
+      customColors = true
       p.hat = hat.value
       p.coat = coat.value
       refresh()
     }
     const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]
     el('#random').onclick = () => {
-      p.role = pick(Object.keys(roles)) as Resident['role']
+      p.role = pick(local)
       p.hat = pick(palette)
       p.coat = pick(palette.filter((c) => c !== p.hat))
       options.tone(720)

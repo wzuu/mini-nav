@@ -1,6 +1,6 @@
-import type { Role } from './world/person'
+import { jobs, islandRoles, type Role } from './jobs'
 export const areas = { field: '麦田', mill: '风车', bakery: '面包房', dock: '码头' }
-export const roles = { farmer: '农夫', baker: '面包师', sailor: '水手', postman: '邮差', gardener: '园丁' }
+
 export type Area = keyof typeof areas
 export interface Resident {
   id: string
@@ -116,6 +116,15 @@ export const defaults: Resident[] = [
     coat: '#e6553b',
   },
 ]
+export function defaultPeople(id: number): Resident[] {
+  if (!id) return defaults.slice()
+  const local = islandRoles(id)
+  return defaults.map((p, i) => {
+    const role = local[i % local.length]
+    const { hat, coat } = jobs[role]
+    return { ...p, role, hat, coat }
+  })
+}
 // Keep existing bookmarks on the original island.
 export const peopleKey = (id: number) => id === 0 ? 'islet.people.v1' : 'islet.people.v1.' + id
 const unsaved = new Map<number, Resident[]>()
@@ -145,7 +154,7 @@ export function readPeople(id: number): Resident[] {
           p &&
           typeof p.name === 'string' &&
           typeof p.id === 'string' &&
-          Object.hasOwn(roles, p.role) &&
+          Object.hasOwn(jobs, p.role) &&
           Object.hasOwn(areas, p.area) &&
           typeof p.url === 'string' &&
           normalize(p.url) === p.url &&

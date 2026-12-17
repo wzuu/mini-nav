@@ -3,7 +3,7 @@ import { lastIsland } from './islands'
 import './style.css'
 import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
 import { createWorld } from './world/scene'
-import { defaults, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
+import { defaultPeople, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
 import { createUI, el } from './chrome'
 
 let island = lastIsland(enabledIslands())
@@ -95,7 +95,7 @@ function updateAnchor() {
 }
 function change(data: Resident[], added = '') {
   highlight()
-  residents = added === 'reset' ? defaults.slice() : data
+  residents = added === 'reset' ? defaultPeople(island) : data
   world.people.sync(residents, added)
   if (!savePeople(island, residents)) ui.message('存储不可用，本次修改仅在当前页面生效')
   const person = residents.find((p) => p.id === added)

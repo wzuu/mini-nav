@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export type Role = 'farmer' | 'baker' | 'sailor' | 'postman' | 'gardener'
+import { jobs, type Role } from '../jobs'
+import { islandHat, islandOutfit, islandProp, fabrics } from './costumes'
 
 type Costume = { role: Role; hat: string; coat: string }
 type Paint = THREE.ColorRepresentation
@@ -13,6 +14,10 @@ const honey = '#ffbd37'
 const navy = '#254064'
 const leather = '#844323'
 
+function colors(role: Role) {
+  return role in palette ? palette[role as keyof typeof palette] : fabrics[jobs[role].island]
+}
+
 const palette = {
   farmer: { skin: '#ffb57d', hair: '#713d23', pants: '#386987', trim: scarlet },
   baker: { skin: '#ffcea2', hair: '#b95a28', pants: '#674838', trim: scarlet },
@@ -22,7 +27,7 @@ const palette = {
 }
 
 // Model pieces in the same rest pose. Each moving joint gets one vertex-coloured mesh.
-class Pieces {
+export class Pieces {
   private parts: THREE.BufferGeometry[] = []
 
   add(g: THREE.BufferGeometry, paint: Paint, x = 0, y = 0, z = 0) {
@@ -83,6 +88,7 @@ class Pieces {
 
 function headwear(head: Pieces, { role, hat }: Costume) {
   const edge = new THREE.Color(hat).multiplyScalar(0.7)
+  if (jobs[role].island) return islandHat(head, role, hat)
   switch (role) {
     case 'farmer':
       head.profile(
@@ -225,7 +231,7 @@ function headwear(head: Pieces, { role, hat }: Costume) {
 }
 
 function face(head: Pieces, eyes: Pieces, role: Role) {
-  const { hair, skin } = palette[role]
+  const { hair, skin } = colors(role)
   head.oval(hair, 0, 0.729, -0.04, 0.252, 0.222, 0.21, 0, 0, 16)
   head.oval(skin, 0, 0.701, 0.018, 0.247, 0.214, 0.215, 0, 0, 18)
   for (const s of [-1, 1]) {
@@ -250,7 +256,7 @@ function face(head: Pieces, eyes: Pieces, role: Role) {
 }
 
 function outfit(body: Pieces, { role, coat }: Costume) {
-  const { trim, pants } = palette[role]
+  const { trim, pants } = colors(role)
   body.oval(pants, 0, 0.228, 0, 0.162, 0.08, 0.113)
   body.profile(
     coat,
@@ -276,6 +282,7 @@ function outfit(body: Pieces, { role, coat }: Costume) {
     ],
     0.95,
   )
+  if (jobs[role].island) return islandOutfit(body, role)
   if (role === 'farmer' || role === 'gardener') {
     body.profile(
       pants,
@@ -384,6 +391,7 @@ function produceBasket(body: Pieces, gardener: boolean) {
 }
 
 function prop(arm: Pieces, role: Role) {
+  if (jobs[role].island) return islandProp(arm, role)
   if (role === 'baker') {
     arm.oval('#d57c27', 0.273, 0.377, 0.179, 0.067, 0.218, 0.065, -0.43, 0, 14)
     for (let i = 0; i < 3; i++) {
@@ -415,7 +423,7 @@ function prop(arm: Pieces, role: Role) {
 
 export function createPerson(config: Costume) {
   const { role, coat } = config
-  const { skin, pants } = palette[role]
+  const { skin, pants } = colors(role)
   const basket = role === 'farmer' || role === 'gardener'
   const root = new THREE.Group()
   root.name = role
