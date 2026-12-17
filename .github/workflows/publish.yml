@@ -29,7 +29,7 @@ jobs:
         with:
           name: downloads
           path: |
-            output/一平方公里的王国.html
+            output/微观导航主页.html
             output/islet-newtab.zip
 
   publish:
@@ -49,6 +49,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          mv 一平方公里的王国.html islet.html
+          mv 微观导航主页.html islet.html
           gh release create "build-$GITHUB_RUN_NUMBER" islet.html islet-newtab.zip \
-            --target "$GITHUB_SHA" --title "一平方公里的王国 · ${GITHUB_SHA:0:7}" --generate-notes --latest
+            --target "$GITHUB_SHA" --title "微观导航主页 · ${GITHUB_SHA:0:7}" --generate-notes --latest

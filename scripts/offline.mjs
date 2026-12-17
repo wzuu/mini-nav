@@ -34,6 +34,6 @@ for (const path of readdirSync('dist', { recursive: true, withFileTypes: true })
 mkdirSync('output', { recursive: true })
 writeFileSync('output/islet-newtab.zip', zipSync(files))
 writeFileSync(
-  'output/一平方公里的王国.html',
+  'output/微观导航主页.html',
   offline + '\n<!--\n' + credits.replaceAll('--', '- -') + '\n-->',
 )

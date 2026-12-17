@@ -24,7 +24,7 @@ const items = [
   ['#nextBoat', '小船提示'],
 ] as const
 const key = 'islet.preferences'
-const defaultTitle = '一平方公里的王国'
+const defaultTitle = '微观导航主页'
 type Engine = keyof typeof engines
 const qualities = ['high', 'balanced', 'smooth'] as const
 export type Quality = (typeof qualities)[number]
@@ -39,7 +39,7 @@ function read() {
     if (Array.isArray(saved?.enabled))
       p.enabled = islands.map((_, i) => i).filter((i) => i === 0 || saved.enabled.includes(i))
     if (qualities.includes(saved?.quality)) p.quality = saved.quality
-    if (typeof saved?.title === 'string') p.title = saved.title
+    if (typeof saved?.title === 'string' && saved.title !== '一平方公里的王国') p.title = saved.title
     if (saved && Object.hasOwn(engines, saved.engine)) p.engine = saved.engine
     p.newTab = saved?.newTab === true
     if (Array.isArray(saved?.hidden)) p.hidden = saved.hidden

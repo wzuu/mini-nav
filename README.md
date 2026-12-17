@@ -1,4 +1,4 @@
-# 一平方公里的王国
+# 微观导航主页
 
 默认开放麦穗岛的 Three.js 微缩海岛导航首页。村民就是网站书签。模型、动画、图标、材质和交互音都随应用提供，打开场景不需要远程资源。
 
@@ -72,7 +72,7 @@ npm run build
 npm run preview
 ```
 
-开发和预览是两个独立的本地服务，地址以各自终端显示为准。`npm run build` 先执行 TypeScript 检查，再从同一份 `dist` 生成离线网页 `output/一平方公里的王国.html` 和扩展包 `output/islet-newtab.zip`。
+开发和预览是两个独立的本地服务，地址以各自终端显示为准。`npm run build` 先执行 TypeScript 检查，再从同一份 `dist` 生成离线网页 `output/微观导航主页.html` 和扩展包 `output/islet-newtab.zip`。
 
 推送代码到 `main` 后，[发布工作流](.github/workflows/publish.yml) 自动部署 GitHub Pages，并将离线网页和扩展包上传到 [Releases](https://github.com/wzuu/miniature-model-navigation/releases)。构建产物无需提交。只改 README、截图或 output 目录时跳过发布。
 

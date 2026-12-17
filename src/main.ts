@@ -461,3 +461,9 @@ function track() {
   requestAnimationFrame(track)
 }
 requestAnimationFrame(track)
+
+requestAnimationFrame(() => {
+  const loading = document.getElementById('loading')!
+  loading.classList.add('ready')
+  setTimeout(() => loading.remove(), 350)
+})

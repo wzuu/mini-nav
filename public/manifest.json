@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "一平方公里的王国",
+  "name": "微观导航主页",
   "description": "一座会呼吸的微缩海岛，让岛上的居民带你前往常用网站。",
   "version": "1.2.0",
   "chrome_url_overrides": { "newtab": "index.html" }
