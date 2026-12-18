@@ -1,6 +1,7 @@
 import type { Toss } from './world/toss'
 import { lastIsland } from './islands'
 import './style.css'
+import './liquid.css'
 import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
 import { createWorld } from './world/scene'
 import { defaultPeople, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
@@ -209,7 +210,7 @@ function distance() {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 function zoom(f: number) {
-  const max = innerWidth < innerHeight ? 1.26 : 1.115
+  const max = 2.5
   view.zoom = Math.min(max, Math.max(0.82, view.zoom * f))
 }
 function hit(e: PointerEvent | MouseEvent) {

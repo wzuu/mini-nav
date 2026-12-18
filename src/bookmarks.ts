@@ -142,27 +142,31 @@ export function normalize(raw: string) {
     return null
   }
 }
+export function validPeople(data: unknown): data is Resident[] {
+  return (
+    Array.isArray(data) &&
+    data.every(
+      (p) =>
+        p &&
+        (p.nickname === undefined || typeof p.nickname === 'string') &&
+        typeof p.hat === 'string' && typeof p.coat === 'string' &&
+        typeof p.name === 'string' &&
+        typeof p.id === 'string' &&
+        typeof p.role === 'string' && Object.hasOwn(jobs, p.role) &&
+        typeof p.area === 'string' && Object.hasOwn(areas, p.area) &&
+        typeof p.url === 'string' &&
+        normalize(p.url) === p.url &&
+        /^#[a-f\d]{6}$/i.test(p.hat) &&
+        /^#[a-f\d]{6}$/i.test(p.coat),
+    )
+  )
+}
 export function readPeople(id: number): Resident[] {
   const pending = unsaved.get(id)
   if (pending) return pending
   try {
     const data = JSON.parse(localStorage.getItem(peopleKey(id)) ?? 'null')
-    if (
-      Array.isArray(data) &&
-      data.every(
-        (p) =>
-          p &&
-          typeof p.name === 'string' &&
-          typeof p.id === 'string' &&
-          Object.hasOwn(jobs, p.role) &&
-          Object.hasOwn(areas, p.area) &&
-          typeof p.url === 'string' &&
-          normalize(p.url) === p.url &&
-          /^#[a-f\d]{6}$/i.test(p.hat) &&
-          /^#[a-f\d]{6}$/i.test(p.coat),
-      )
-    )
-      return data
+    if (validPeople(data)) return data
   } catch {}
   return id === 0 ? defaults.slice() : []
 }

@@ -1,3 +1,5 @@
+import { createGlass } from './glass'
+import { createClockMask, clockShader } from './clock'
 import type { Quality } from '../preferences'
 import * as T from 'three'
 import { sunMix } from './base'
@@ -25,8 +27,11 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
   const resolution = new T.Vector2(),
     unit = { value: 1 }
+  const clock = createClockMask()
+  const glass = createGlass(renderer.domElement)
   const mat = new T.ShaderMaterial({
     uniforms: {
+      ...clock.uniforms,
       image: { value: target.texture },
       zbuffer: { value: depth },
       actorDepth: { value: null as T.DepthTexture | null },
@@ -47,6 +52,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
       uniform vec2 size;
       uniform int detail;
       uniform float unit, evening, snow, night, dawn, mist, overcast, storm, time;
+      ${clockShader}
       float depth(vec2 p){return texture2D(zbuffer,p).r*109.5;}
       void main(){
         ivec2 pixel=ivec2(gl_FragCoord.xy);
@@ -115,6 +121,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
         if(storm>0.) col+=storm*exp(-6.*mod(time,15.7))*vec3(.23,.27,.32);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
+        gl_FragColor.rgb = glassTime(gl_FragColor.rgb, at);
       }
     `,
     depthWrite: false,
@@ -138,6 +145,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
       mat.uniforms.zbuffer.value = high ? depth : lightDepth
     }
     mat.uniforms.detail.value = high ? 2 : quality === 'balanced' ? 1 : 0
+    clock.update()
     renderer.getDrawingBufferSize(resolution)
     current.setSize(resolution.x, resolution.y)
     unit.value = (resolution.y * camera.zoom) / (camera.top - camera.bottom)
@@ -156,6 +164,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     }
     renderer.setRenderTarget(null)
     renderer.render(scene, flat)
+    glass(quality)
   }
 }
 

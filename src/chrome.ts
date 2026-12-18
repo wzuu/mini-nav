@@ -17,7 +17,6 @@ import {
   Search,
   UsersRound,
   Plus,
-  ArrowUpRight,
   ArrowRight,
   Check,
   X,
@@ -178,7 +177,6 @@ export function createUI(options: {
     tip.hidden = !p || quiet || modal.open
     if (!p || tip.hidden) return
     tip.replaceChildren(website(p))
-    tip.insertAdjacentHTML('beforeend', svg(ArrowUpRight, 16))
   }
   function placeTip(x: number, y: number) {
     const half = tip.offsetWidth / 2 + 8
@@ -236,7 +234,10 @@ export function createUI(options: {
     closeMenu()
     hideSearch()
   }
-  setupClimate(theme, list, options.season, closeMenu)
+  setupClimate(theme, list, (sky, period) => {
+    main.dataset.period = period
+    options.season(sky, period)
+  }, closeMenu)
   theme.onclick = () => {
     if (!list.hidden) {
       closeMenu()
@@ -448,9 +449,9 @@ export function createUI(options: {
             <div id="portrait"></div>
             <div class="traits">
               <div><label for="job">职业</label><button type="button" id="random">${svg(Shuffle, 14)}随机外观</button></div>
-              <select id="job">${choices
+              <span class="select-shell"><select id="job">${choices
                 .map(v => `<option value="${v}">${jobs[v].name}</option>`)
-                .join('')}</select>
+                .join('')}</select></span>
               <div class="dyes">${['帽子', '服装'].map((n, i) => `<label><input id="${i ? 'coat' : 'hat'}" aria-label="${n}颜色" type="color">${n}</label>`).join('')}</div>
             </div>
           </div>
@@ -541,10 +542,9 @@ export function createUI(options: {
   }
   el('#add').onclick = () => form()
   el('#manage').onclick = manage
-  preferences(dialog, message, () => {
+  preferences(dialog, () => {
     closeMenu()
     if (!enabledIslands().includes(options.current())) {
-      modal.close()
       options.travel(0)
     } else mark()
   }, options.quality)

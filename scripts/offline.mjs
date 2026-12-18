@@ -5,6 +5,7 @@ import { relative } from 'node:path'
 const read = (file) => readFileSync(file, 'utf8')
 const credits = ['three/LICENSE', 'lucide/LICENSE', 'simple-icons/LICENSE.md', 'simple-icons/DISCLAIMER.md']
   .map((file) => file + '\n' + read('node_modules/' + file))
+  .concat('bilalgursen/liquid-glass\n' + read('src/vendor/liquid-glass/LICENSE'))
   .join('\n\n')
 writeFileSync('dist/THIRD_PARTY.txt', credits)
 const offline = read('dist/index.html')
