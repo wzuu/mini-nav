@@ -208,6 +208,7 @@ export function studioPanel(
   const l = document.createElement('label')
   l.textContent = '当前小岛名称'
   l.append(name)
+  l.className = 'pref-wide'
   group.append(l)
   const color = document.createElement('input')
   color.type = 'color'
@@ -219,6 +220,7 @@ export function studioPanel(
   const water = document.createElement('label')
   water.textContent = '海水颜色'
   water.append(color)
+  water.className = 'pref-wide'
   scenery.append(water)
   select(status, scenery, '本岛天气', skies, a.sky, (i) => (a.sky = i))
   select(status, scenery, '锁定时段', periods, a.period, (i) => (a.period = i))

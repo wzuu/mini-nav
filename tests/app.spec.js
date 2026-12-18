@@ -18,6 +18,15 @@ async function start(page) {
   await page.goto('/')
   await expect(page.locator('#loading')).toHaveCount(0)
 }
+async function expectPairedControls(page) {
+  const controls = page.locator('#studio [role=tabpanel]:visible .pref-pair > *:visible')
+  await expect(controls).toHaveCount(3)
+  const left = await controls.nth(1).boundingBox()
+  const right = await controls.nth(2).boundingBox()
+  expect(left.y).toBe(right.y)
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x)
+}
+
 test('settings and directory', async ({ page: p }) => {
   await start(p)
   await p.click('#manage')
@@ -276,6 +285,7 @@ test('liquid form controls persist changes', async ({ page: p }) => {
     await p.setViewportSize(size)
     for (const title of ['布局', '景色', '时钟', '界面', '主题', '动效']) {
       await tabs.getByText(title).click()
+      if (title === '布局' || title === '景色') await expectPairedControls(p)
       await expect.poll(() => p.locator('#modal').evaluate((el) =>
         [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight],
       )).toEqual([0, 0])
@@ -411,6 +421,9 @@ test('search suggestions, classic colors and navigation defaults', async ({ page
   await p.keyboard.press('Enter')
   expect(await p.evaluate(() => window.opened)).toEqual([expect.stringContaining('github'), '_blank'])
   await p.click('#customize')
+  await expectPairedControls(p)
+  await p.getByRole('tab', { name: '景色' }).click()
+  await expectPairedControls(p)
   await expect(p.getByText('布置小岛')).toHaveCount(0)
   await p.getByRole('tab', { name: '动效' }).click()
   const row = async (name) => (await p.getByRole('combobox', { name, exact: true }).boundingBox()).y

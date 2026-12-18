@@ -99,7 +99,6 @@
 #folders {
   max-height: 42dvh;
   overflow: auto;
-  scrollbar-width: thin;
 }
 #directory > div {
   border-bottom: var(--border);

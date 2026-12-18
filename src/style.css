@@ -26,6 +26,15 @@ html {
   height: 100%;
   overflow: hidden;
 }
+/* Include menus mounted directly under body. Keep native bars in forced colors. */
+@media (forced-colors: none) {
+  :where(body *) {
+    scrollbar-width: none;
+  }
+  :where(body *)::-webkit-scrollbar {
+    display: none;
+  }
+}
 [hidden] {
   display: none !important;
 }
@@ -414,7 +423,6 @@ dialog[open] {
   background: rgba(252, 253, 246, 0.965);
   color: var(--text);
   box-shadow: 0 16px 75px rgba(13, 54, 60, 0.23);
-  scrollbar-width: thin;
 }
 #modal::backdrop {
   background: #0b344649;
@@ -443,8 +451,6 @@ h2 {
   max-height: min(65vh, 512px);
   padding-right: 5px;
   overflow: auto;
-  scrollbar-color: #b4cfcb transparent;
-  scrollbar-width: thin;
 }
 .person-row {
   display: flex;
@@ -1114,6 +1120,9 @@ legend {
 #settings::after {
   left: 0;
 }
+.pref-pair > .pref-wide {
+  grid-column: 1 / -1;
+}
 .pref-pair,
 .visibility {
   display: grid;
@@ -1174,8 +1183,6 @@ legend {
   }
 }
 
-#modal:has(#preferences) { scrollbar-width: none; }
-#modal:has(#preferences)::-webkit-scrollbar { display: none; }
 .pref-tabs {
   display: flex;
   gap: 3px;
