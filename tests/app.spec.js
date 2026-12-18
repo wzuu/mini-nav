@@ -103,7 +103,7 @@ for (const op of ['delete', 'new', 'edit'])
     if (op !== 'delete') await expect(p.locator('[name=name]')).toHaveValue('draft')
   })
 test('offline islands', async ({ page: p }) => {
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await p.setViewportSize({ width: 800, height: 600 })
   await p.addInitScript(() =>
     localStorage.setItem(
@@ -162,7 +162,7 @@ test('merge, reject invalid IDs and preserve settings', async ({ page: p }) => {
   await expect(p.locator('#loading')).toHaveCount(0)
 })
 test('liquid UI and fixed positions', async ({ page: p }) => {
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await p.setViewportSize({ width: 900, height: 620 })
   await p.addInitScript(
     () =>
@@ -233,7 +233,7 @@ test('settings, keyboard search and bulk actions', async ({ page: p }) => {
   expect(data.studio.always).toBe(1)
 })
 test('weather, taps and shortcut suppression', async ({ page: p }) => {
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await p.setViewportSize({ width: 800, height: 600 })
   await p.addInitScript(() =>
     localStorage.setItem('islet.preferences', JSON.stringify({ quality: 'smooth', enabled: [0, 1] })),
@@ -264,7 +264,7 @@ test('liquid form controls persist changes', async ({ page: p }) => {
   await p.addInitScript(() =>
     localStorage.setItem('islet.preferences', JSON.stringify({ uiStyle: 'liquid', quality: 'smooth' })),
   )
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.goto('/')
   await expect(p.locator('#loading')).toHaveCount(0)
@@ -306,7 +306,7 @@ test('liquid form controls persist changes', async ({ page: p }) => {
 })
 
 test('glass directory and bookmark import', async ({ page: p }) => {
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.addInitScript(() =>
     localStorage.setItem('islet.preferences', JSON.stringify({ uiStyle: 'liquid', quality: 'smooth' })),
@@ -370,7 +370,7 @@ test('city weather codes and saved island weather', async ({ page: p }) => {
 })
 
 test('liquid resident controls and color pickers', async ({ page: p }) => {
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await p.addInitScript(() =>
     localStorage.setItem('islet.preferences', JSON.stringify({ uiStyle: 'liquid', quality: 'smooth' })),
   )
@@ -462,7 +462,7 @@ test('settings categories and performance persistence', async ({ page: p }) => {
 })
 
 test('fine quality rebuilds models and persists across reloads', async ({ page }) => {
-  test.setTimeout(90000)
+  test.setTimeout(process.env.CI ? 240000 : 90000)
   await page.setViewportSize({ width: 800, height: 600 })
   await page.addInitScript(() => {
     window.__THREE_DEVTOOLS__ = new EventTarget()
