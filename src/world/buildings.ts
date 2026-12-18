@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Batch, batchStatic, sunMix } from './base'
+import { Batch, batchStatic, fineModels, sunMix } from './base'
 
 type Point = [number, number, number]
 type Building = 'farm' | 'bakery' | 'mill'
@@ -42,12 +42,12 @@ function piece(parent: Model, color: number, geom: THREE.BufferGeometry, x: numb
 }
 
 function block(p: Model, c: number, x: number, y: number, z: number, w: number, h: number, d: number, r = 0) {
-  const geom = r ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d)
+  const geom = r ? new RoundedBoxGeometry(w, h, d, fineModels ? 2 : 1, r) : new THREE.BoxGeometry(w, h, d)
   return piece(p, c, geom, x, y, z)
 }
 
 function oval(p: Model, c: number, x: number, y: number, z: number, rx: number, ry: number, rz: number) {
-  const part = piece(p, c, new THREE.SphereGeometry(1, 8, 5), x, y, z)
+  const part = piece(p, c, new THREE.SphereGeometry(1, fineModels ? 16 : 8, fineModels ? 10 : 5), x, y, z)
   part.scale.set(rx, ry, rz)
   return part
 }
@@ -63,7 +63,14 @@ function round(
   height: number,
   n = 12,
 ) {
-  return piece(p, c, new THREE.CylinderGeometry(top, bottom, height, n), x, y, z)
+  return piece(
+    p,
+    c,
+    new THREE.CylinderGeometry(top, bottom, height, fineModels && n >= 12 ? n * 2 : n),
+    x,
+    y,
+    z,
+  )
 }
 
 function beam(p: Model, c: number, from: Point, to: Point, width: number, depth = width) {
@@ -83,7 +90,11 @@ function arch(p: Model, c: number, w: number, h: number, z: number, depth: numbe
   shape.lineTo(r, h - r)
   shape.absarc(0, h - r, r, 0, pi, false)
   shape.closePath()
-  const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 7 })
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: false,
+    curveSegments: fineModels ? 14 : 7,
+  })
   piece(p, c, geom, 0, 0, z)
 }
 
@@ -113,7 +124,16 @@ function flowerBox(p: Model, x: number, y: number, z: number, w: number) {
     const u = x + w * (i / 7 - 0.43)
     const v = y + 0.086 + Math.sin(i * 5) * 0.023
     oval(p, i % 2 ? 0x749430 : 0x4d8735, u, v, z + 0.018, 0.103, 0.086, 0.12)
-    oval(p, blossoms[i % 4], u, v + 0.079, z + 0.045 + Math.sin(i) * 0.042, 0.051, 0.051, 0.051)
+    const front = z + 0.045 + Math.sin(i) * 0.042
+    if (fineModels) {
+      const flower = frame(p, u, v + 0.079, front)
+      flower.rotation.x = -0.65
+      for (let j = 0; j < 5; j++) {
+        const a = i + (j * 2 * pi) / 5
+        oval(flower, blossoms[i % 4], Math.cos(a) * 0.038, Math.sin(a) * 0.038, 0, 0.029, 0.029, 0.018)
+      }
+      oval(flower, gold, 0, 0, 0.014, 0.024, 0.024, 0.017)
+    } else oval(p, blossoms[i % 4], u, v + 0.079, front, 0.051, 0.051, 0.051)
   }
 }
 
@@ -129,6 +149,9 @@ function windowBox(p: Model, x: number, y: number, z: number, shutterColor: numb
     for (const s of [-1, 1]) {
       const shutter = frame(w, 0.437 * s, 0, 0.057, -0.22 * s)
       block(shutter, shutterColor, 0, 0, 0, 0.193, 0.666, 0.066, 0.017)
+      if (fineModels)
+        for (let i = -2; i <= 2; i++)
+          block(shutter, shutterColor, 0, i * 0.073, 0.039, 0.158, 0.061, 0.022).rotation.x = -0.34
       for (const v of [0.219, -0.219]) block(shutter, walnut, 0, v, 0.032, 0.182, 0.043, 0.024)
     }
   }

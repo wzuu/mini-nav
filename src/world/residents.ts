@@ -384,6 +384,7 @@ export function createResidents(
     return closest?.data
   }
   return {
+    data: () => Array.from(all.values(), (p) => p.data),
     sync,
     update,
     grab,

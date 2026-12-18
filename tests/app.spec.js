@@ -421,6 +421,7 @@ test('search suggestions, classic colors and navigation defaults', async ({ page
   await p.keyboard.press('Enter')
   expect(await p.evaluate(() => window.opened)).toEqual([expect.stringContaining('github'), '_blank'])
   await p.click('#customize')
+  await expect(p.locator('#modal')).toHaveCSS('width', '480px')
   await expectPairedControls(p)
   await p.getByRole('tab', { name: '景色' }).click()
   await expectPairedControls(p)
@@ -454,4 +455,40 @@ test('settings categories and performance persistence', async ({ page: p }) => {
   await expect(p.locator('#quality')).toHaveValue('smooth')
   await expect(p.getByLabel('帧率', { exact: true })).toHaveValue('极致节能')
   await expect(p.getByLabel('显示 FPS')).toHaveValue('开启')
+})
+
+test('fine quality rebuilds models and persists across reloads', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.setViewportSize({ width: 800, height: 600 })
+  await page.addInitScript(() => {
+    window.__THREE_DEVTOOLS__ = new EventTarget()
+    window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail }) => {
+      if (detail.isScene && !window.islandScene) window.islandScene = detail
+    })
+  })
+  const triangles = () => page.evaluate(() => {
+    let count = 0
+    window.islandScene.traverse((part) => {
+      if (part.isMesh) count += (part.geometry.index ?? part.geometry.attributes.position).count / 3
+    })
+    return count
+  })
+  const openQuality = async () => {
+    await expect(page.locator('#loading')).toHaveCount(0)
+    await page.click('#settings')
+    await page.click('#tab5')
+  }
+  await page.goto('/')
+  await openQuality()
+  const high = await triangles()
+  await page.selectOption('#quality', 'fine')
+  const fine = await triangles()
+  test.info().annotations.push({ type: 'triangles', description: JSON.stringify({ high, fine }) })
+  expect(fine).toBeGreaterThan(high * 1.2)
+  await page.reload()
+  await openQuality()
+  await expect(page.locator('#quality')).toHaveValue('fine')
+  expect(await triangles()).toBe(fine)
+  await page.selectOption('#quality', 'high')
+  expect(await triangles()).toBe(high)
 })

@@ -1112,7 +1112,7 @@ legend {
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   #customize { display: none; }
 }
-#modal:has(#studio) { width: min(680px, calc(100vw - 48px)); }
+#modal:has(#studio) { width: min(480px, calc(100vw - 48px)); }
 #customize:hover,
 #settings:hover {
   background: #fff;

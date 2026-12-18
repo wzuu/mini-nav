@@ -1,7 +1,7 @@
 import type { Quality } from '../preferences'
 import { setupSunShadow } from './shadows'
 import * as T from 'three'
-import { batchStatic, sunMix, v } from './base'
+import { batchStatic, beginIsland, sunMix, v } from './base'
 import { sea } from './sea'
 import { garden } from './garden'
 import { buildings, dock, ground, makeGround } from './terrain'
@@ -21,7 +21,7 @@ import type { Area } from '../bookmarks'
 import { skies, skyIds, type Theme } from '../skies'
 export type { Theme }
 export type Period = 'day' | 'dawn' | 'dusk' | 'night'
-export function createWorld(canvas: HTMLCanvasElement, initial: number) {
+export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQuality: Quality) {
   // The lens already resolves MSAA. A second multisampled canvas only adds bandwidth.
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false })
   renderer.shadowMap.enabled = true
@@ -37,12 +37,13 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 11, bottom: -11, near: 0.1, far: 44 })
   const profiles = {
+    fine: { scale: 1.15, shadows: 3072, interval: 0.05 },
     high: { scale: 1, shadows: 2048, interval: 0.064 },
     balanced: { scale: 0.85, shadows: 1024, interval: 0.1 },
     smooth: { scale: 0.65, shadows: 512, interval: 0.16 },
   }
-  let quality: Quality = 'high'
-  sun.shadow.mapSize.set(profiles.high.shadows, profiles.high.shadows)
+  let quality = initialQuality
+  sun.shadow.mapSize.set(profiles[quality].shadows, profiles[quality].shadows)
   sun.shadow.bias = -0.00032
   sun.shadow.normalBias = 0.023
   sun.shadow.radius = 3
@@ -55,6 +56,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   const prepareShadows = setupSunShadow(sun)
   prepareShadows(scene)
   function build(id: number) {
+    beginIsland(quality === 'fine')
     const config = studio.layouts[id]
     const layout = islandLayout(id, config.axis, config.road)
     shadeSpots.length = 0
@@ -134,11 +136,11 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     raycaster.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     return raycaster.intersectObject(active.boat, true).length !== 0
   }
-  function prune() {
+  function prune(clear = false) {
     const cap = quality === 'smooth' || studio.pace === 2 ? 2 : quality === 'balanced' ? 3 : 4
     for (const [id, part] of cache) {
-      if (cache.size <= cap) return
-      if (part === active || part === other) continue
+      if (!clear && cache.size <= cap) return
+      if (!clear && (part === active || part === other)) continue
       part.root.traverse((o) => {
         if (!(o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points)) return
         o.geometry.dispose()
@@ -414,8 +416,21 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     moving: () => other !== active,
     setQuality(value: Quality) {
       if (value === quality) return
+      const rebuild = (value === 'fine') !== (quality === 'fine')
       quality = value
-      prune()
+      if (rebuild) {
+        const crossing = active !== other
+        const replace = (part: typeof active) => {
+          scene.remove(part.root)
+          const next = get(part.id)
+          next.people.sync(part.people.data())
+          scene.add(next.root)
+          return next
+        }
+        prune(true)
+        active = replace(active)
+        other = crossing ? replace(other) : active
+      } else prune()
       const size = profiles[value].shadows
       sun.shadow.mapSize.set(size, size)
       sun.shadow.map!.setSize(size, size)

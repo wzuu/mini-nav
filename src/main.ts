@@ -7,7 +7,7 @@ import './style.css'
 import './liquid.css'
 import './navigation.css'
 import './widgets.css'
-import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
+import { adjacentIsland, currentQuality, enabledIslands, useNewTab } from './preferences'
 import { createWorld } from './world/scene'
 import { defaultPeople, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
 import { createUI, el } from './chrome'
@@ -22,7 +22,7 @@ const webgl = canvas.getContext('webgl2', {
 if (!webgl) document.documentElement.dataset.webgl = 'off'
 // If hardware acceleration is unavailable the bookmarks and search still work.
 const world = webgl
-  ? createWorld(canvas, island)
+  ? createWorld(canvas, island, currentQuality())
   : {
       view: { yaw: 0, pitch: 0.595, zoom: 1 },
       people: {

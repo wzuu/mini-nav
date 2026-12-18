@@ -1,3 +1,4 @@
+import { fineModels } from './base'
 import { perform } from './work'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -54,7 +55,10 @@ export class Pieces {
     yaw = 0,
     n = 10,
   ) {
-    const segments = Math.min(this.simple ? 6 : n, Math.max(w, h, d) < 0.08 ? 6 : 12)
+    const small = Math.max(w, h, d) < 0.08
+    const limit = small ? 6 : 12
+    let segments = this.simple ? 6 : Math.min(n, limit)
+    if (fineModels) segments = this.simple ? limit : small ? 10 : Math.min(28, n * 2)
     const g = new THREE.SphereGeometry(1, segments, Math.ceil(segments * 0.65))
     g.scale(w, h, d).rotateZ(roll).rotateY(yaw)
     this.add(g, paint, x, y, z)
@@ -62,7 +66,8 @@ export class Pieces {
 
   profile(paint: Paint, rings: [number, number][], depth = 0.91, x = 0, z = 0, n = 12) {
     const path = rings.map(([radius, y]) => new THREE.Vector2(radius, y))
-    this.add(new THREE.LatheGeometry(path, this.simple ? 6 : n).scale(1, 1, depth), paint, x, 0, z)
+    const segments = (this.simple ? 6 : n) * (fineModels ? 2 : 1)
+    this.add(new THREE.LatheGeometry(path, segments).scale(1, 1, depth), paint, x, 0, z)
   }
 
   line(paint: Paint, radius: number, from: Point, to: Point, round = false) {
@@ -71,8 +76,13 @@ export class Pieces {
     const middle = a.addScaledVector(delta, 0.5)
     const length = delta.length()
     const g = round
-      ? new THREE.CapsuleGeometry(radius, length, this.simple ? 1 : 2, this.simple ? 4 : 8)
-      : new THREE.CylinderGeometry(radius, radius, length, 7)
+      ? new THREE.CapsuleGeometry(
+          radius,
+          length,
+          this.simple ? 1 : fineModels ? 3 : 2,
+          this.simple ? 4 : fineModels ? 12 : 8,
+        )
+      : new THREE.CylinderGeometry(radius, radius, length, fineModels ? 12 : 7)
     g.applyQuaternion(
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()),
     )
@@ -481,6 +491,17 @@ export function createPerson(config: Costume, simple = false) {
     const legParts = new Pieces(simple)
     legParts.line(pants, 0.064, [s * 0.077, 0.105, 0], [s * 0.077, 0.204, 0], true)
     legParts.oval('#563128', s * 0.077, 0.058, 0.024, 0.077, 0.058, 0.109)
+    if (fineModels) {
+      legParts.oval('#382522', s * 0.077, 0.022, 0.026, 0.078, 0.022, 0.109)
+      for (const z of [0.069, 0.092])
+        legParts.line(
+          cream,
+          0.006,
+          [s * 0.077 - 0.034, 0.122 - z * 0.29, z],
+          [s * 0.077 + 0.034, 0.122 - z * 0.29, z],
+          true,
+        )
+    }
     const leg = legParts.finish(material, s * 0.077, 0.21, 0)
     root.add(leg)
 

@@ -146,7 +146,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
   scene.add(quad)
   let current = target
   return (world: T.Scene, quality: Quality, tossed: T.Object3D[]) => {
-    const high = quality === 'high'
+    const high = quality === 'high' || quality === 'fine'
     const next = high ? target : light
     if (next !== current) {
       current.dispose()

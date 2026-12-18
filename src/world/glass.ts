@@ -195,7 +195,8 @@ export function createGlass(scene: HTMLCanvasElement) {
       capture(quality: Quality) {
         if (ui.hidden) return
         const now = performance.now()
-        if (now - last < (studio.pace === 2 ? 125 : quality === 'high' ? 30 : 60)) return
+        if (now - last < (studio.pace === 2 ? 125 : quality === 'high' || quality === 'fine' ? 30 : 60))
+          return
         last = now
         // Copy before the WebGL drawing buffer is discarded. All lenses share this frame.
         const ratio = Math.min(1, innerWidth / scene.width)

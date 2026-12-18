@@ -10,7 +10,13 @@ export function random(seed: number) {
     return (seed >>> 0) / 4294967296
   }
 }
-export const rand = random(630)
+export let rand = random(630)
+export let fineModels = false
+export function beginIsland(fine: boolean) {
+  // Rebuilding at a new detail level must keep the same scenery placement.
+  rand = random(630)
+  fineModels = fine
+}
 export function pick<T>(a: T[]) {
   return a[Math.floor(rand() * a.length)]
 }
@@ -27,6 +33,13 @@ const tube = new T.CylinderGeometry(1, 1, 1, 8)
 const cone = new T.CylinderGeometry(0.025, 1, 1, 8)
 const bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.11)
 export const shapes = { box, rock, blob, detail, tube, cone, bevel }
+const fineShapes = {
+  ...shapes,
+  blob: new T.IcosahedronGeometry(1, 2),
+  tube: new T.CylinderGeometry(1, 1, 1, 16),
+  cone: new T.CylinderGeometry(0.025, 1, 1, 16),
+  bevel: new RoundedBoxGeometry(1, 1, 1, 2, 0.11),
+}
 const quat = new T.Quaternion(),
   matrix = new T.Matrix4(),
   euler = new T.Euler()
@@ -37,6 +50,7 @@ const pos = v(0, 0, 0),
 
 // Bake modeled details to a single indexed vertex-colored mesh per moving part.
 export class Batch {
+  private shapes = fineModels ? fineShapes : shapes
   p: number[] = []
   n: number[] = []
   c: number[] = []
@@ -80,7 +94,7 @@ export class Batch {
     shade = 0,
   ) {
     matrix.compose(pos.set(x, y, z), quat.setFromEuler(euler.set(rx, ry, rz, 'YXZ')), size.set(sx, sy, sz))
-    this.add(typeof shape === 'string' ? shapes[shape] : shape, matrix, col, shade)
+    this.add(typeof shape === 'string' ? this.shapes[shape] : shape, matrix, col, shade)
   }
   beam(a: XYZ, b: XYZ, width: number, col: T.ColorRepresentation, round = false, depth = width) {
     const from = new T.Vector3(...a),
@@ -92,7 +106,7 @@ export class Batch {
       quat.setFromUnitVectors(up, delta.clone().normalize()),
       size.set(w, delta.length(), round ? depth * 0.5 : depth),
     )
-    this.add(round ? tube : box, matrix, col)
+    this.add(round ? this.shapes.tube : box, matrix, col)
   }
   mesh(mat: T.Material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 })) {
     const g = new T.BufferGeometry()

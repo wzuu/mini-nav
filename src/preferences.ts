@@ -42,7 +42,7 @@ function switches(group: keyof typeof visibility) {
 const key = 'islet.preferences'
 const defaultTitle = '微观导航主页'
 type Engine = keyof typeof engines
-const qualities = ['high', 'balanced', 'smooth'] as const
+const qualities = ['fine', 'high', 'balanced', 'smooth'] as const
 export type Quality = (typeof qualities)[number]
 type UIStyle = 'classic' | 'liquid'
 type LabelStyle = 'auto' | 'game'
@@ -94,6 +94,7 @@ export function setLabels(on: boolean) {
     localStorage.setItem('islet.labels', on ? 'on' : 'off')
   } catch {}
 }
+export const currentQuality = () => prefs.quality
 export const enabledIslands = () => prefs.enabled
 export function adjacentIsland(id: number, direction: number) {
   const ids = prefs.enabled
@@ -217,6 +218,7 @@ export function preferences(
    </div>
    <div class="fields" role="tabpanel" id="panel5" aria-labelledby="tab5" hidden>
     <label>画质<span class="select-shell"><select id="quality">
+      <option value="fine">精致 · 更细腻的模型与光影</option>
       <option value="high">高清 · 完整光影与抗锯齿</option>
       <option value="balanced">均衡 · 兼顾细节与帧率</option>
       <option value="smooth">流畅 · 优先提高帧率</option>
