@@ -1,4 +1,6 @@
-import { peopleKey, readPeople, validPeople } from './bookmarks'
+import { studio, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
+import { mergePeople, allPeople, download, writeAll } from './storage'
+import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
 import { lastIsland, islands } from './islands'
 
 const engines = {
@@ -31,9 +33,27 @@ const qualities = ['high', 'balanced', 'smooth'] as const
 export type Quality = (typeof qualities)[number]
 type UIStyle = 'classic' | 'liquid'
 type LabelStyle = 'auto' | 'game'
-type Prefs = { labelStyle: LabelStyle; uiStyle: UIStyle; quality: Quality; title: string; engine: Engine; newTab: boolean; hidden: string[]; enabled: number[] }
+type Prefs = {
+  labelStyle: LabelStyle
+  uiStyle: UIStyle
+  quality: Quality
+  title: string
+  engine: Engine
+  newTab: boolean
+  hidden: string[]
+  enabled: number[]
+}
 function defaults(): Prefs {
-  return { labelStyle: 'auto', uiStyle: 'classic', quality: 'high', title: defaultTitle, engine: '百度', newTab: false, hidden: [], enabled: [0] }
+  return {
+    labelStyle: 'auto',
+    uiStyle: 'classic',
+    quality: 'high',
+    title: defaultTitle,
+    engine: '百度',
+    newTab: false,
+    hidden: [],
+    enabled: [0],
+  }
 }
 function read() {
   const p = defaults()
@@ -53,6 +73,14 @@ function read() {
   return p
 }
 let prefs = read()
+export function setLabels(on: boolean) {
+  prefs.hidden = prefs.hidden.filter((v) => v !== '#labels')
+  if (!on) prefs.hidden.push('#labels')
+  document.querySelector<HTMLElement>('#ui')!.dataset.labels = on ? 'on' : 'off'
+  try {
+    localStorage.setItem('islet.labels', on ? 'on' : 'off')
+  } catch {}
+}
 export const enabledIslands = () => prefs.enabled
 export function adjacentIsland(id: number, direction: number) {
   const ids = prefs.enabled
@@ -62,6 +90,8 @@ export const useNewTab = () => prefs.newTab
 export const searchURL = (s: string) => engines[prefs.engine] + encodeURIComponent(s)
 export function preferences(
   dialog: (title: string, body: string) => void,
+  current: () => number,
+  view: () => { yaw: number; pitch: number; zoom: number },
   refreshIslands: () => void,
   setQuality: (quality: Quality) => void,
 ) {
@@ -81,11 +111,18 @@ export function preferences(
     }
     const single = prefs.enabled.length === 1
     main.querySelector<HTMLElement>('#atlas')!.hidden = single
-    document.querySelector('#island')!.setAttribute('aria-label', single
-      ? '微缩海岛，拖动旋转，滚轮缩放，点击村民访问网站，按住村民拖动后松手甩出'
-      : '微缩海岛，左右拖动或按小岛编号切岛，按住 Shift 拖动旋转，滚轮缩放，点击村民访问网站，按住村民拖动后松手甩出')
+    document
+      .querySelector('#island')!
+      .setAttribute(
+        'aria-label',
+        single
+          ? '微缩海岛，拖动旋转，滚轮缩放，点击村民访问网站，按住村民拖动后松手甩出'
+          : '微缩海岛，左右拖动或按小岛编号切岛，按住 Shift 拖动旋转，滚轮缩放，点击村民访问网站，按住村民拖动后松手甩出',
+      )
     const rest =
-      (single || prefs.hidden.includes('#atlas')) && prefs.hidden.includes('#manage') && prefs.hidden.includes('#add')
+      (single || prefs.hidden.includes('#atlas')) &&
+      prefs.hidden.includes('#manage') &&
+      prefs.hidden.includes('#add')
     main.querySelector('#controls i')!.classList.toggle('suppressed', rest || prefs.hidden.includes('#find'))
     main.querySelector('#controls')!.classList.toggle('suppressed', rest && prefs.hidden.includes('#find'))
     main.querySelector<HTMLInputElement>('#searchbar input')!.placeholder = prefs.engine + '搜索或输入网址'
@@ -96,15 +133,24 @@ export function preferences(
       const previous = prefs.enabled
       prefs = read()
       apply()
+      if (document.querySelector('#modal[open] #preferences')) {
+        const tab = document.querySelector('#preferences [aria-selected=true]')?.id
+        show()
+        if (tab) document.getElementById(tab)?.click()
+      }
       if (previous.join() !== prefs.enabled.join()) refreshIslands()
     }
+  })
+  window.addEventListener('studio-sync', () => {
+    const form = document.querySelector<HTMLElement>('#modal[open] #preferences')
+    if (form) studioPanel(form, current(), view)
   })
   function show() {
     dialog(
       '首页设置',
       `<form id="preferences">
    <div class="pref-tabs" role="tablist" aria-label="首页设置">
-    ${['常规', '小岛', '显示', '数据'].map((name, i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
+    ${['常规', '小岛', '显示', '数据', '定制'].map((name, i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
    </div>
    <div class="fields" role="tabpanel" id="panel0" aria-labelledby="tab0">
     <label>网站标题<input id="pageTitle" type="text" maxlength="64" placeholder="${defaultTitle}" autocomplete="off"></label>
@@ -144,11 +190,11 @@ export function preferences(
     </fieldset>
    </div>
    <div role="tabpanel" id="panel3" aria-labelledby="tab3" hidden>
-    <p>备份首页设置、天气和所有小岛的村民与网址。导入后将覆盖本机数据。</p>
+    <p>备份首页设置、天气和所有小岛的村民与网址。覆盖前自动下载旧备份。合并仅添加不重复的网址。<label class="switch">仅合并书签<input id="merge" type="checkbox" name="merge"></label></p>
     <div class="actions"><button type="button" class="secondary" id="backup">导出 JSON</button><button type="button" class="primary" id="upload">导入 JSON</button></div>
     <input hidden type="file" accept=".json,application/json" id="file">
    </div>
-   <footer><span role="status">修改后自动保存</span><button id="resetPrefs" type="button">恢复默认设置</button></footer>
+   <div role="tabpanel" id="panel4" aria-labelledby="tab4" hidden></div><footer><span role="status">修改后自动保存</span><button id="resetPrefs" type="button">恢复默认设置</button></footer>
   </form>`,
     )
     const form = document.querySelector<HTMLFormElement>('#preferences')!
@@ -158,7 +204,7 @@ export function preferences(
       engine = form.querySelector<HTMLSelectElement>('#engine')!
     const styles = form.querySelectorAll<HTMLInputElement>('input[name=uiStyle]')
     const choices = Array.from(form.querySelectorAll<HTMLInputElement>('input[name=island]'))
-    const checks = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([name=island])'))
+    const checks = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([name])'))
     function fill(p: Prefs) {
       form.querySelector<HTMLInputElement>(`input[name=labelStyle][value=${p.labelStyle}]`)!.checked = true
       styles.forEach((radio) => (radio.checked = radio.value === p.uiStyle))
@@ -170,6 +216,7 @@ export function preferences(
       checks.forEach((c) => (c.checked = !p.hidden.includes(c.value)))
     }
     fill(prefs)
+    studioPanel(form, current(), view)
     const status = form.querySelector<HTMLElement>('[role=status]')!
     const tabs = Array.from(form.querySelectorAll<HTMLButtonElement>('[role=tab]'))
     tabs.forEach((tab, i) => {
@@ -191,18 +238,27 @@ export function preferences(
     form.onsubmit = (e) => e.preventDefault()
     form.querySelector<HTMLButtonElement>('#resetPrefs')!.onclick = () => {
       if (!confirm('恢复默认首页设置？各岛村民将保留。')) return
+      resetStudio()
+      studioPanel(form, current(), view)
+      choices.forEach((c, i) => (c.previousSibling!.textContent = i + 1 + ' · ' + islands[i].name))
       fill(defaults())
       save()
     }
     title.oninput = save
     form.onchange = (e) => {
-      if (e.target instanceof HTMLSelectElement || (e.target instanceof HTMLInputElement && ['radio', 'checkbox'].includes(e.target.type))) save()
+      if ((e.target as Element).closest('#panel3,#panel4')) return
+      if (
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof HTMLInputElement && ['radio', 'checkbox'].includes(e.target.type))
+      )
+        save()
     }
     bindBackup(form, status)
     function save() {
       const previous = prefs.enabled
       prefs = {
-        labelStyle: form.querySelector<HTMLInputElement>('input[name=labelStyle]:checked')!.value as LabelStyle,
+        labelStyle: form.querySelector<HTMLInputElement>('input[name=labelStyle]:checked')!
+          .value as LabelStyle,
         uiStyle: form.querySelector<HTMLInputElement>('input[name=uiStyle]:checked')!.value as UIStyle,
         quality: quality.value as Quality,
         title: title.value.trim() || defaultTitle,
@@ -233,19 +289,21 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
   form.querySelector<HTMLButtonElement>('#upload')!.onclick = () => file.click()
   form.querySelector<HTMLButtonElement>('#backup')!.onclick = () => {
     try {
-      const data = {
-        format: 'islet-v1', prefs, island: lastIsland(prefs.enabled),
-        people: islands.map((_, i) => readPeople(i)),
-        climate: JSON.parse(localStorage.getItem('islet.climate') || 'null'),
-      }
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
-      link.download = 'islet-' + new Date().toISOString().slice(0, 10) + '.json'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      const data = backup()
+      download(data, 'islet-' + new Date().toISOString().slice(0, 10))
       status.textContent = '已生成备份'
     } catch {
       status.textContent = '导出失败，请检查浏览器存储'
+    }
+  }
+  function backup() {
+    return {
+      format: 'islet-v1',
+      studio,
+      prefs,
+      island: lastIsland(prefs.enabled),
+      people: islands.map((_, i) => readPeople(i)),
+      climate: JSON.parse(localStorage.getItem('islet.climate') || 'null'),
     }
   }
   file.onchange = async () => {
@@ -253,25 +311,87 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
     file.value = ''
     if (!selected) return
     try {
-      const { format, prefs: p, people, island, climate: c } = JSON.parse(await selected.text())
+      if (selected.size > 8 * 1024 * 1024) {
+        status.textContent = '文件超过 8 MB'
+        return
+      }
+      const {
+        format,
+        prefs: p,
+        people,
+        island,
+        studio: custom,
+        climate: c,
+      } = JSON.parse(await selected.text())
+      const layout = custom ? parseStudio(custom) : null
       const skies = ['autumn', 'cloud', 'mist', 'rain', 'storm', 'snow']
-      if (format !== 'islet-v1' || !qualities.includes(p.quality) ||
-          (p.labelStyle !== undefined && !['auto', 'game'].includes(p.labelStyle)) ||
-          (p.uiStyle !== undefined && !['classic', 'liquid'].includes(p.uiStyle)) ||
-          typeof p.title !== 'string' || typeof p.engine !== 'string' || !Object.hasOwn(engines, p.engine) ||
-          typeof p.newTab !== 'boolean' || !Array.isArray(p.hidden) ||
-          !p.hidden.every((v: unknown) => items.some(([id]) => id === v)) ||
-          !Array.isArray(p.enabled) || !p.enabled.includes(0) || !p.enabled.includes(island) ||
-          !p.enabled.every((v: number, i: number) => Number.isInteger(v) && v >= 0 && v < islands.length && (!i || v > p.enabled[i-1])) ||
-          !Array.isArray(people) || people.length !== islands.length || !people.every(validPeople) ||
-          (c !== null && (Object.hasOwn(c, '__proto__') || !skies.includes(c.sky) ||
+      if (
+        format !== 'islet-v1' ||
+        !qualities.includes(p.quality) ||
+        (p.labelStyle !== undefined && !['auto', 'game'].includes(p.labelStyle)) ||
+        (p.uiStyle !== undefined && !['classic', 'liquid'].includes(p.uiStyle)) ||
+        p.title.length > 64 ||
+        typeof p.title !== 'string' ||
+        typeof p.engine !== 'string' ||
+        !Object.hasOwn(engines, p.engine) ||
+        typeof p.newTab !== 'boolean' ||
+        !Array.isArray(p.hidden) ||
+        !p.hidden.every((v: unknown) => items.some(([id]) => id === v)) ||
+        !Array.isArray(p.enabled) ||
+        !p.enabled.includes(0) ||
+        !p.enabled.includes(island) ||
+        !p.enabled.every(
+          (v: number, i: number) =>
+            Number.isInteger(v) && v >= 0 && v < islands.length && (!i || v > p.enabled[i - 1]),
+        ) ||
+        !Array.isArray(people) ||
+        people.length !== islands.length ||
+        !people.every(validPeople) ||
+        people.some((ps: Resident[]) => ps.length > 100) ||
+        (c !== null &&
+          (Object.hasOwn(c, '__proto__') ||
+            !skies.includes(c.sky) ||
             !['dawn', 'day', 'dusk', 'night'].includes(c.period) ||
-            typeof c.clock !== 'boolean' || typeof c.live !== 'boolean' || !Number.isFinite(c.updated) ||
+            typeof c.clock !== 'boolean' ||
+            typeof c.live !== 'boolean' ||
+            !Number.isFinite(c.updated) ||
             (c.observed !== undefined && !skies.includes(c.observed)) ||
-            (c.city !== undefined && (typeof c.city.name !== 'string' ||
-              !Number.isFinite(c.city.latitude) || !Number.isFinite(c.city.longitude))))))
+            (c.city !== undefined &&
+              (typeof c.city.name !== 'string' ||
+                !Number.isFinite(c.city.latitude) ||
+                !Number.isFinite(c.city.longitude)))))
+      )
         throw new Error()
-      if (!form.isConnected || !confirm('确认覆盖当前首页设置、天气和所有小岛的村民？导入后将刷新页面。')) return
+      if (!form.isConnected || !form.closest('dialog[open]')) return
+      const merge = form.querySelector<HTMLInputElement>('#merge')!.checked
+      const data = allPeople(),
+        skipped = merge ? mergePeople(data, people) : 0
+      if (merge && !data.every(validPeople)) {
+        status.textContent = '合并后单岛超过 100 人'
+        return
+      }
+      if (
+        !confirm(
+          '备份包含 ' +
+            people.flat().length +
+            ' 位村民，' +
+            p.enabled.length +
+            ' 座启用小岛。' +
+            (merge ? '跳过 ' + skipped + ' 个重复网址，确认合并？' : '确认覆盖当前设置、天气和所有小岛？'),
+        )
+      )
+        return
+      download(backup(), 'islet-before-import-' + Date.now())
+      if (merge) {
+        try {
+          writeAll(new Map(data.map((ps, i) => [peopleKey(i), JSON.stringify(ps)])))
+        } catch {
+          status.textContent = '合并失败，请检查存储空间'
+          return
+        }
+        location.reload()
+        return
+      }
       const changes = new Map<string, string | null>([
         [key, JSON.stringify({ ...p, hidden: p.hidden.filter((v: string) => v !== '#labels') })],
         ['islet.labels', p.hidden.includes('#labels') ? 'off' : 'on'],
@@ -279,18 +399,11 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
         ['islet.climate', c && JSON.stringify(c)],
         ['islet.theme', null],
       ])
+      if (layout) changes.set(studioKey, JSON.stringify(layout))
       islands.forEach((_, i) => changes.set(peopleKey(i), JSON.stringify(people[i])))
-      const previous = new Map<string, string | null>()
-      const write = (value: string | null, k: string) =>
-        value === null ? localStorage.removeItem(k) : localStorage.setItem(k, value)
       try {
-        changes.forEach((value, k) => {
-          const old = localStorage.getItem(k)
-          write(value, k)
-          previous.set(k, old)
-        })
+        writeAll(changes)
       } catch {
-        Array.from(previous).reverse().forEach(([k, value]) => write(value, k))
         status.textContent = '导入失败，请检查存储空间'
         return
       }

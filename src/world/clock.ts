@@ -22,7 +22,7 @@ export function createClockMask() {
       clock.classList.add('refracted')
       const observer = new MutationObserver(invalidate)
       observer.observe(clock, { attributes: true, attributeFilter: ['class', 'data-lens'], childList: true, characterData: true, subtree: true })
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-style'] })
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-style','data-clock','data-font'] })
       observer.observe(document.querySelector('#ui')!, { attributes: true, attributeFilter: ['hidden'] })
       new ResizeObserver(invalidate).observe(clock)
     }

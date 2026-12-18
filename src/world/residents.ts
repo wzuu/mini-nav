@@ -1,3 +1,4 @@
+import type { Layout } from './layout'
 import { Toss } from './toss'
 import * as T from 'three'
 import { createPerson } from './person'
@@ -66,18 +67,24 @@ const paths: Record<Area, Point[][]> = {
     [[-0.16, 3.12], [0.34, 3.96], [0.41, 4.81], pier(0.18)],
   ],
 }
-const tracks = Object.fromEntries(
-  Object.entries(paths).map(([name, group]) => [
-    name,
-    group.map((points) => new T.SplineCurve(points.map(([x, z]) => new T.Vector2(x, z)))),
-  ]),
-) as Record<Area, T.SplineCurve[]>
+const createTracks = (layout: Layout) =>
+  Object.fromEntries(
+    Object.entries({ ...paths, field: [...paths.field, layout.trail] }).map(([name, group]) => [
+      name,
+      group.map(
+        (points) =>
+          new T.SplineCurve(
+            (name === 'dock' ? points : points.map(layout.route)).map(([x, z]) => new T.Vector2(x, z)),
+          ),
+      ),
+    ]),
+  ) as Record<Area, T.SplineCurve[]>
 
-function foot(x: number, z: number) {
+function foot(x: number, z: number, layout?: Layout) {
   const d = (x - dock.x) * Math.sin(dock.rot) + (z - dock.z) * Math.cos(dock.rot)
   return d > -0.18 && Math.abs((x - dock.x) * Math.cos(dock.rot) - (z - dock.z) * Math.sin(dock.rot)) < 0.75
     ? dock.y
-    : ground(x, z) + 0.012
+    : ground(x, z, layout) + 0.012
 }
 function dispose(root: T.Object3D) {
   root.removeFromParent()
@@ -90,8 +97,15 @@ function dispose(root: T.Object3D) {
   })
   materials.forEach((m) => m.dispose())
 }
-function walker(data: Resident, curve: T.SplineCurve, progress: number, index: number, landing: boolean) {
-  const { root, animate } = createPerson(data)
+function walker(
+  data: Resident,
+  curve: T.SplineCurve,
+  progress: number,
+  index: number,
+  landing: boolean,
+  simple: boolean,
+) {
+  const { root, animate } = createPerson(data, simple)
   const curr = new T.Vector2(),
     next = new T.Vector2()
   const direction = index % 3 ? 1 : -1
@@ -113,10 +127,12 @@ function walker(data: Resident, curve: T.SplineCurve, progress: number, index: n
   root.rotation.y = (index % 2 ? 1 : -1) * 0.52
   const w = {
     data,
+    simple,
     wrapper,
     root,
     animate,
     curve,
+    origin: progress,
     progress,
     direction,
     dist: curve.getLength(),
@@ -140,9 +156,12 @@ function walker(data: Resident, curve: T.SplineCurve, progress: number, index: n
 type Walker = ReturnType<typeof walker>
 export function createResidents(
   scene: T.Group,
+  layout: Layout,
   camera: T.OrthographicCamera,
   prepareShadows: (root: T.Object3D) => void,
 ) {
+  const tracks = createTracks(layout)
+  const floor = (x: number, z: number) => foot(x, z, layout)
   const all = new Map<string, Walker>()
   const home = new T.Vector2()
   const pivot = new T.Vector3()
@@ -182,9 +201,10 @@ export function createResidents(
   ring.renderOrder = 10
   scene.add(ring)
   function sync(data: Resident[], added = '') {
+    const simple = data.length > 30
     const lookup = new Map(data.map((d) => [d.id, d]))
     for (const [id, p] of all) {
-      if (JSON.stringify(lookup.get(id)) !== JSON.stringify(p.data)) {
+      if (simple !== p.simple || JSON.stringify(lookup.get(id)) !== JSON.stringify(p.data)) {
         dispose(p.wrapper)
         all.delete(id)
       }
@@ -211,15 +231,40 @@ export function createResidents(
             }
           }
       }
-      const person = walker(p, curve, progress, i, p.id === added)
+      if (p.pin) {
+        curve = new T.SplineCurve([new T.Vector2(...p.pin), new T.Vector2(p.pin[0] + 0.0001, p.pin[1])])
+        progress = 0
+      }
+      const person = walker(p, curve, progress, i, p.id === added, simple)
       all.set(p.id, person)
       prepareShadows(person.wrapper)
       scene.add(person.wrapper)
     }
   }
   const tossed: T.Object3D[] = []
+  const grid = new Map<number, Walker[]>()
+  const cell = (pt: T.Vector2) => Math.floor(pt.x / 1.6) + 32 * Math.floor(pt.y / 1.6)
+  function nearby(p: Walker) {
+    if (all.size < 20) return all.values()
+    const result: Walker[] = []
+    const key = cell(p.curr)
+    for (let y = -1; y <= 1; y++)
+      for (let x = -1; x <= 1; x++) {
+        const group = grid.get(key + y * 32 + x)
+        if (group) result.push(...group)
+      }
+    return result
+  }
   function update(time: number, dt: number) {
     tossed.length = 0
+    if (all.size >= 20) {
+      grid.forEach((g) => (g.length = 0))
+      for (const p of all.values()) {
+        const key = cell(p.curr)
+        if (!grid.has(key)) grid.set(key, [])
+        grid.get(key)!.push(p)
+      }
+    }
     unit = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
     ring.visible = false
     for (const p of all.values()) {
@@ -227,7 +272,7 @@ export function createResidents(
       const hovering = data.id === active || data.id === selected
       p.age += dt
       let move = false
-      if (!hovering && !p.toss) {
+      if (!hovering && !p.toss && data.mode !== 'fixed' && !data.pin) {
         p.timer -= dt
         if (p.timer <= 0) {
           p.walking = !p.walking
@@ -238,7 +283,7 @@ export function createResidents(
           const u = clamp(p.progress + (p.speed * p.direction * dt) / p.dist)
           curve.getPointAt(u, next)
           let blocking = false
-          for (const w of all.values()) {
+          for (const w of nearby(p)) {
             if (w === p) continue
             const distance = w.curr.distanceToSquared(next)
             if (distance < 0.67 ** 2 && distance < w.curr.distanceToSquared(curr)) {
@@ -246,7 +291,7 @@ export function createResidents(
               break
             }
           }
-          if (blocking || u === 0 || u === 1) {
+          if (blocking || (data.mode === 'local' && Math.abs(u - p.origin) > 0.16) || u === 0 || u === 1) {
             p.direction *= -1
             p.walking = false
             p.timer = 0.8 + Math.random() * 2
@@ -258,7 +303,8 @@ export function createResidents(
           }
         }
       }
-      const face = hovering || p.toss ? Math.atan2(camera.position.x, camera.position.z) : move ? p.turn : p.look
+      const face =
+        hovering || p.toss ? Math.atan2(camera.position.x, camera.position.z) : move ? p.turn : p.look
       root.rotation.y +=
         Math.atan2(Math.sin(face - root.rotation.y), Math.cos(face - root.rotation.y)) *
         (1 - Math.exp(-7 * dt))
@@ -267,9 +313,9 @@ export function createResidents(
         p.placed = true
         const x = curr.x,
           z = curr.y
-        wrapper.position.set(x, foot(x, z), z)
-        p.shadow.rotation.z = Math.atan((foot(x + 0.06, z) - foot(x - 0.06, z)) / 0.12)
-        p.shadow.rotation.x = -Math.atan((foot(x, z + 0.06) - foot(x, z - 0.06)) / 0.12)
+        wrapper.position.set(x, floor(x, z), z)
+        p.shadow.rotation.z = Math.atan((floor(x + 0.06, z) - floor(x - 0.06, z)) / 0.12)
+        p.shadow.rotation.x = -Math.atan((floor(x, z + 0.06) - floor(x, z - 0.06)) / 0.12)
         p.shadow.position.y = 0.024
       }
       const landing = 1 - smooth(0.03, 0.46, p.age)
@@ -301,9 +347,13 @@ export function createResidents(
           root.scale.x *= 1 + 0.07 * squash
           // Keep the pivot at chest height and in front of island occluders.
           pivot.set(0, 0.56 * p.scale, 0).applyQuaternion(root.quaternion)
-          const front = 2 * (34 - camera.near) / (camera.far - camera.near) - 1
+          const front = (2 * (34 - camera.near)) / (camera.far - camera.near) - 1
           root.position
-            .set(2 * home.x / innerWidth - 1, 1 - 2 * home.y / innerHeight, T.MathUtils.lerp(p.screen.z, front, lift))
+            .set(
+              (2 * home.x) / innerWidth - 1,
+              1 - (2 * home.y) / innerHeight,
+              T.MathUtils.lerp(p.screen.z, front, lift),
+            )
             .unproject(camera)
             .sub(scene.position)
             .sub(wrapper.position)
@@ -311,7 +361,12 @@ export function createResidents(
           p.screen.set(home.x, home.y + unit * 0.07 * squash, p.screen.z)
         }
       }
-      p.animate(time, p.walk, toss?.lift, toss?.roll, toss?.squash)
+      const greet =
+        hovering ||
+        (!move &&
+          Math.sin(time * 0.7 + p.origin * 39) > 0.96 &&
+          [...nearby(p)].some((w) => w !== p && w.curr.distanceToSquared(curr) < 2))
+      p.animate(time, p.walk, toss?.lift, toss?.roll, toss?.squash, greet)
     }
   }
   function hit(x: number, y: number, touch = false) {

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, TAU, pick, tint, rand, sunMix, frosted, type Point, type XYZ } from './base'
+import { Batch, TAU, pick, tint, rand, sunMix, frosted, type Point } from './base'
 import { ground, radial, isPath, beach, shadeSpots, buildings } from './terrain'
 
 const colors = ['#ed6b26', '#ffad14', '#a6c634', '#62a037', '#45843e', '#327859', '#216858', '#dd4024']

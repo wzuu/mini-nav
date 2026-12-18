@@ -5,6 +5,19 @@ export type Area = keyof typeof areas
 export interface Resident {
   id: string
   nickname?: string
+  mode?: 'free' | 'local' | 'fixed'
+  pin?: [number, number]
+  favorite?: boolean
+  badge?: string
+  icon?: string
+  hair?: string
+  skin?: string
+  style?: 'short' | 'braids' | 'bun'
+  accessory?: 'none' | 'glasses' | 'bow'
+  expression?: 'normal' | 'smile' | 'sleep'
+  action?: 'auto' | 'wave' | 'rest' | 'work'
+  headgear?: 'job' | 'cap' | 'bare'
+
   name: string
   url: string
   role: Role
@@ -117,7 +130,7 @@ export const defaults: Resident[] = [
   },
 ]
 export function defaultPeople(id: number): Resident[] {
-  if (!id) return defaults.slice()
+  if (!id) return defaults.map((p) => ({ ...p }))
   const local = islandRoles(id)
   return defaults.map((p, i) => {
     const role = local[i % local.length]
@@ -126,7 +139,7 @@ export function defaultPeople(id: number): Resident[] {
   })
 }
 // Keep existing bookmarks on the original island.
-export const peopleKey = (id: number) => id === 0 ? 'islet.people.v1' : 'islet.people.v1.' + id
+export const peopleKey = (id: number) => (id === 0 ? 'islet.people.v1' : 'islet.people.v1.' + id)
 const unsaved = new Map<number, Resident[]>()
 export function normalize(raw: string) {
   const input = raw.trim()
@@ -142,19 +155,55 @@ export function normalize(raw: string) {
     return null
   }
 }
+export const limit = 100
+export const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 export function validPeople(data: unknown): data is Resident[] {
   return (
     Array.isArray(data) &&
+    data.length <= limit &&
+    new Set(data.map((p) => p?.id)).size === data.length &&
     data.every(
       (p) =>
         p &&
+        typeof p.id === 'string' &&
+        p.id.trim() &&
+        p.id.length <= 128 &&
+        p.id !== 'reset' &&
+        typeof p.name === 'string' &&
+        p.name.trim() &&
+        p.name.length <= 48 &&
+        (p.nickname === undefined || p.nickname.length <= 16) &&
+        (p.favorite === undefined || typeof p.favorite === 'boolean') &&
+        (p.mode === undefined || ['free', 'local', 'fixed'].includes(p.mode)) &&
+        (p.action === undefined || ['auto', 'wave', 'rest', 'work'].includes(p.action)) &&
+        (p.style === undefined || ['short', 'braids', 'bun'].includes(p.style)) &&
+        (p.headgear === undefined || ['job', 'cap', 'bare'].includes(p.headgear)) &&
+        (p.expression === undefined || ['normal', 'smile', 'sleep'].includes(p.expression)) &&
+        (p.accessory === undefined || ['none', 'glasses', 'bow'].includes(p.accessory)) &&
+        [p.hair, p.skin].every(
+          (v) => v === undefined || (typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v)),
+        ) &&
+        (p.icon === undefined ||
+          (typeof p.icon === 'string' &&
+            p.icon.length <= 12288 &&
+            /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(p.icon))) &&
+        (p.badge === undefined || (typeof p.badge === 'string' && p.badge.length <= 4)) &&
+        (p.pin === undefined ||
+          (Array.isArray(p.pin) &&
+            p.pin.length === 2 &&
+            p.pin.every(Number.isFinite) &&
+            Math.hypot(p.pin[0] / 8.52, p.pin[1] / 5.85) < 1.1)) &&
         (p.nickname === undefined || typeof p.nickname === 'string') &&
-        typeof p.hat === 'string' && typeof p.coat === 'string' &&
+        typeof p.hat === 'string' &&
+        typeof p.coat === 'string' &&
         typeof p.name === 'string' &&
         typeof p.id === 'string' &&
-        typeof p.role === 'string' && Object.hasOwn(jobs, p.role) &&
-        typeof p.area === 'string' && Object.hasOwn(areas, p.area) &&
+        typeof p.role === 'string' &&
+        Object.hasOwn(jobs, p.role) &&
+        typeof p.area === 'string' &&
+        Object.hasOwn(areas, p.area) &&
         typeof p.url === 'string' &&
+        p.url.length <= 4096 &&
         normalize(p.url) === p.url &&
         /^#[a-f\d]{6}$/i.test(p.hat) &&
         /^#[a-f\d]{6}$/i.test(p.coat),
@@ -166,9 +215,14 @@ export function readPeople(id: number): Resident[] {
   if (pending) return pending
   try {
     const data = JSON.parse(localStorage.getItem(peopleKey(id)) ?? 'null')
-    if (validPeople(data)) return data
+    // Older versions had no per-island cap. Do not discard an existing large collection.
+    if (
+      validPeople(data) ||
+      (Array.isArray(data) && data.length > limit && data.every((p) => validPeople([p])))
+    )
+      return data
   } catch {}
-  return id === 0 ? defaults.slice() : []
+  return id === 0 ? defaultPeople(0) : []
 }
 export function savePeople(id: number, people: Resident[]) {
   try {

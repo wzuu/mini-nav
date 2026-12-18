@@ -1,4 +1,4 @@
-import { createGlass } from './glass'
+import type { createGlass } from './glass'
 import { createClockMask, clockShader } from './clock'
 import type { Quality } from '../preferences'
 import * as T from 'three'
@@ -28,7 +28,17 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
   const resolution = new T.Vector2(),
     unit = { value: 1 }
   const clock = createClockMask()
-  const glass = createGlass(renderer.domElement)
+  let glass: ReturnType<typeof createGlass> | undefined,
+    pending = false
+  function updateGlass(quality: Quality) {
+    if (!glass && !pending && document.documentElement.dataset.uiStyle === 'liquid' && quality !== 'smooth') {
+      pending = true
+      void import('./glass')
+        .then((module) => (glass = module.createGlass(renderer.domElement)))
+        .catch(() => {})
+    }
+    glass?.(quality)
+  }
   const mat = new T.ShaderMaterial({
     uniforms: {
       ...clock.uniforms,
@@ -164,7 +174,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     }
     renderer.setRenderTarget(null)
     renderer.render(scene, flat)
-    glass(quality)
+    updateGlass(quality)
   }
 }
 
@@ -189,13 +199,14 @@ function createDepthPass(renderer: T.WebGLRenderer, camera: T.Camera, depth: T.D
       return common
     }
     // Reuse ocean displacement and the vertex hooks for wind, wheat and petals.
-    const z = mat instanceof T.ShaderMaterial
-      ? new T.ShaderMaterial({
-          uniforms: mat.uniforms,
-          vertexShader: mat.vertexShader,
-          fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
-        })
-      : new T.MeshDepthMaterial()
+    const z =
+      mat instanceof T.ShaderMaterial
+        ? new T.ShaderMaterial({
+            uniforms: mat.uniforms,
+            vertexShader: mat.vertexShader,
+            fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+          })
+        : new T.MeshDepthMaterial()
     z.side = mat.side
     z.colorWrite = false
     z.onBeforeCompile = mat.onBeforeCompile

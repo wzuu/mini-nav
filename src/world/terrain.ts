@@ -1,6 +1,6 @@
-import { contours } from '../islands'
+import { islandLayout, type Layout } from './layout'
 import * as T from 'three'
-import { rand, random, TAU, pick, smooth, clamp, tint, Batch, frosted, type Point } from './base'
+import { rand, random, TAU, pick, smooth, tint, Batch, frosted, type Point } from './base'
 
 export const dock = { x: 0.26, z: 5.24, y: 0.64, rot: -0.42 }
 export function radius(a: number) {
@@ -23,7 +23,7 @@ export function radial(x: number, z: number) {
 export function beach(x: number, z: number) {
   return (1 - smooth(1.25, 4.1, Math.abs(x - 0.6))) * smooth(2.3, 4.86, z)
 }
-export function ground(x: number, z: number) {
+export function ground(x: number, z: number, layout?: Layout) {
   const west = 1 - smooth(1.6, 5.45, Math.hypot((x + 3.45) * 0.82, z + 2.86))
   const back = 1 - smooth(-2.2, 2.6, z)
   const undulate = 0.05 * Math.sin(1.3 * x + 0.6 * z) + 0.045 * Math.sin(0.63 * x - 1.42 * z)
@@ -31,7 +31,7 @@ export function ground(x: number, z: number) {
   h = T.MathUtils.lerp(h, 1.94, 1 - smooth(1.22, 2.35, Math.hypot(x + 3.35, z + 2.62)))
   h = T.MathUtils.lerp(h, 1.44, 1 - smooth(1.8, 2.68, Math.hypot(x - 2.1, (z + 3.18) * 1.25)))
   h = T.MathUtils.lerp(h, 1.08, 1 - smooth(1.77, 2.5, Math.hypot(x - 4.72, (z - 0.42) * 1.16)))
-  return T.MathUtils.lerp(h, 0.65 - 0.22 * (z - 4.9), beach(x, z))
+  return (layout?.elevation(x, z) ?? 0) + T.MathUtils.lerp(h, 0.65 - 0.22 * (z - 4.9), beach(x, z))
 }
 export const buildings = [
   { kind: 'mill', x: -3.35, z: -2.62, rot: 0.29 },
@@ -115,15 +115,20 @@ export const lanes: [number, Point[]][] = [
     ],
   ],
 ]
-const curves = lanes.map(([w, pts]) => ({
-  w,
-  pts: new T.SplineCurve(pts.map(([x, z]) => new T.Vector2(x, z))).getPoints(48),
-}))
-export function isPath(x: number, z: number, pad = 0) {
-  return curves.some(({ pts, w }) => pts.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < (w * 0.53 + pad) ** 2))
+export const islandLanes = (layout: Layout): typeof lanes => [...lanes, [0.69, layout.trail]]
+const routes = (layout: Layout) =>
+  islandLanes(layout).map(([w, pts]) => ({
+    w,
+    pts: new T.SplineCurve(pts.map(layout.route).map(([x, z]) => new T.Vector2(x, z))).getPoints(48),
+  }))
+const curves = routes(islandLayout(0))
+export function isPath(x: number, z: number, pad = 0, paths = curves) {
+  return paths.some(({ pts, w }) => pts.some((p) => (p.x - x) ** 2 + (p.y - z) ** 2 < (w * 0.53 + pad) ** 2))
 }
 
-function paint(id: number) {
+export { routes }
+function paint(id: number, layout: Layout) {
+  const curves = routes(layout)
   const groundColors = ['#a1bd50', '#79b75b', '#f4cd81', '#eaf7ff', '#e59c5b', '#6888b5']
   const laneColors = ['#f3ca79', '#edc99f', '#ffe4aa', '#b7dafa', '#ffc777', '#b5a4ce']
   const base = groundColors[id]
@@ -213,12 +218,12 @@ function paint(id: number) {
   return map
 }
 export const shadeSpots: number[][] = []
-export function coastX(x: number, z: number, id: number) {
-  const [offset, width, taper] = contours[id]
+export function coastX(x: number, z: number, id: number, layout = islandLayout(id)) {
+  const [offset, width, taper] = layout.shape
   const dx = offset * Math.cos(z * 0.92) + x * (width - 1 + taper * Math.sin(z * 0.75))
   return x + dx * smooth(3, 7.5, Math.abs(x))
 }
-export function makeGround(id = 0) {
+export function makeGround(id = 0, layout = islandLayout(id)) {
   const g = new T.Group()
   const res = 196,
     sides = 48
@@ -230,7 +235,7 @@ export function makeGround(id = 0) {
     for (let k = 0; k < res; k++) {
       const a = (TAU * k) / res,
         [x, z] = coast(a, f)
-      const y = ground(x, z) - 0.098 * smooth(0.979, 1, f)
+      const y = ground(x, z, layout) - 0.098 * smooth(0.979, 1, f)
       pos.push(x, y, z)
       uv.push(x / 20 + 0.5, 0.5 - z / 20)
       if (i) {
@@ -245,7 +250,7 @@ export function makeGround(id = 0) {
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setIndex(idx)
   geo.computeVertexNormals()
-  const floor = new T.Mesh(geo, new T.MeshStandardMaterial({ map: paint(id), roughness: 1 }))
+  const floor = new T.Mesh(geo, new T.MeshStandardMaterial({ map: paint(id, layout), roughness: 1 }))
   floor.receiveShadow = true
   g.add(frosted(floor, 0.85))
 
@@ -256,8 +261,8 @@ export function makeGround(id = 0) {
     const [x, z] = coast(a),
       [x2, z2] = coast(a2)
     const sand = beach(x, z)
-    const ledge = ground(x, z) - 0.098,
-      next = ground(x2, z2) - 0.098
+    const ledge = ground(x, z, layout) - 0.098,
+      next = ground(x2, z2, layout) - 0.098
     function edge(w: number, offset: number, level: number) {
       return [
         [x * w, offset + ledge * level, z * w],
@@ -312,7 +317,7 @@ export function makeGround(id = 0) {
     const a = (TAU * (i + rand() * 0.56)) / 86,
       [x, z] = coast(a, 1.005 + rand() * 0.025)
     if (beach(x, z) > 0.68) continue
-    const h = ground(x, z),
+    const h = ground(x, z, layout),
       f = 0.79 + 0.35 * Math.sin(a * 7 + 1.6) + 0.28 * rand(),
       ang = -a
     const w = rand() * 0.22 + 0.48
@@ -351,7 +356,10 @@ export function makeGround(id = 0) {
       z = 5.1 + rand() * 1.5
     if (radial(x, z) > 1.115 || Math.abs(x - 0.16) < 0.73) continue
     const s = 0.025 + rand() ** 4 * 0.112
-    const y = radial(x, z) < 0.99 ? ground(x, z) : Math.max(0, ground(x, z) - 0.1 - (radial(x, z) - 1) * 2.8)
+    const y =
+      radial(x, z) < 0.99
+        ? ground(x, z, layout)
+        : Math.max(0, ground(x, z, layout) - 0.1 - (radial(x, z) - 1) * 2.8)
     stone(x, y, z, s, s * 0.57, s * 0.8, pick(['#eac182', '#ffe4a6', '#fff0d3', '#bc9160']), rand() * 5)
   }
 
@@ -360,11 +368,11 @@ export function makeGround(id = 0) {
     ['#ffffff', '#d6e0e9', '#ffdeac', '#bfdffa', '#ffad75', '#b9acff'][id],
   )
   g.add(frosted(rocks, 0.65))
-  if (id) {
+  if (id || layout.shape[1] !== 1) {
     for (const part of [floor, rocks]) {
       const attr = part.geometry.attributes.position
       for (let i = 0; i < attr.count; i++) {
-        attr.setX(i, coastX(attr.getX(i), attr.getZ(i), id))
+        attr.setX(i, coastX(attr.getX(i), attr.getZ(i), id, layout))
       }
       part.geometry.computeVertexNormals()
     }

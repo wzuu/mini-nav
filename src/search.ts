@@ -1,0 +1,107 @@
+import { islands } from './islands'
+import { jobs } from './jobs'
+import { enabledIslands } from './preferences'
+import { type Entry, allPeople, entries, historyList } from './storage'
+import { type Resident, normalize } from './bookmarks'
+let transliterate: typeof import('pinyin-pro').pinyin | undefined
+const cache = new Map<string, string>()
+export function matches({ p, island }: Entry, q: string) {
+  const name = [p.name, p.nickname, islands[island].name, jobs[p.role].name].join(' ').toLowerCase()
+  if (!q || name.includes(q) || p.url.toLowerCase().includes(q)) return true
+  if (!transliterate || !/[a-z]/i.test(q)) return false
+  if (!cache.has(name)) {
+    const parts = transliterate(name, { toneType: 'none', type: 'array' }).filter((s) => s.trim())
+    cache.set(name, parts.join('') + ' ' + parts.map((s) => s[0]).join(''))
+  }
+  return cache.get(name)!.includes(q)
+}
+export async function dictionary(refresh: () => void) {
+  if (transliterate) return
+  try {
+    transliterate = (await import('pinyin-pro')).pinyin
+    refresh()
+  } catch {}
+}
+export function searchBookmarks(open: (url: string) => void, locate: (id: number, p: Resident) => void) {
+  const input = document.querySelector<HTMLInputElement>('#searchbar input')!
+  const results = document.createElement('div')
+  results.id = 'suggestions'
+  results.hidden = true
+  input.after(results)
+  input.setAttribute('aria-controls', results.id)
+  let choices: Entry[] = [],
+    index = -1
+  function ranked() {
+    const recent = historyList()
+    const rank = (p: Resident) =>
+      (p.favorite ? 100 : 0) + (recent.includes(p.url) ? recent.length - recent.indexOf(p.url) : 0)
+    return entries(allPeople())
+      .filter((x) => enabledIslands().includes(x.island))
+      .sort((a, b) => rank(b.p) - rank(a.p))
+  }
+  function select(n: number) {
+    index = n
+    Array.from(results.children).forEach((el, i) => el.classList.toggle('chosen', i === n))
+    results.children[n]?.scrollIntoView({ block: 'nearest' })
+  }
+  function suggestions() {
+    if (document.activeElement !== input) return
+    index = -1
+    const q = input.value.trim().toLowerCase()
+    choices = ranked()
+      .filter((x) => matches(x, q))
+      .slice(0, 6)
+    results.replaceChildren()
+    function row(title: string, detail: string, run: () => void) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.textContent = title
+      const small = document.createElement('small')
+      small.textContent = detail
+      b.append(small)
+      b.onclick = run
+      results.append(b)
+      return b
+    }
+    for (const { p, island } of choices) {
+      const b = row(p.name, islands[island].name + ' · ' + new URL(p.url).hostname, () => open(p.url))
+      const pin = document.createElement('span')
+      pin.textContent = '定位'
+      pin.onclick = (e) => {
+        e.stopPropagation()
+        locate(island, p)
+      }
+      b.append(pin)
+    }
+    if (q)
+      row(normalize(q) ? '直接打开网址' : '搜索网络', input.value, () => {
+        index = -1
+        input.form!.requestSubmit()
+      })
+    results.hidden = !results.childElementCount
+  }
+  input.onfocus = () => {
+    suggestions()
+    void dictionary(() => {
+      if (index < 0) suggestions()
+    })
+  }
+  input.oninput = suggestions
+  input.onkeydown = (e) => {
+    if (e.isComposing) return
+    if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault()
+      const n = results.childElementCount
+      if (n)
+        select(
+          index < 0 ? (e.key === 'ArrowUp' ? n - 1 : 0) : (index + (e.key === 'ArrowUp' ? -1 : 1) + n) % n,
+        )
+    }
+  }
+  function submit() {
+    if (!choices[index]) return false
+    open(choices[index].p.url)
+    return true
+  }
+  return submit
+}

@@ -1,5 +1,14 @@
+import { studio } from './studio'
+import { tools } from './library'
 import { islands } from './islands'
-import { adjacentIsland, enabledIslands, preferences, searchURL, type Quality } from './preferences'
+import {
+  setLabels,
+  adjacentIsland,
+  enabledIslands,
+  preferences,
+  searchURL,
+  type Quality,
+} from './preferences'
 import {
   createElement,
   Settings,
@@ -30,7 +39,7 @@ import {
   type IconNode,
 } from 'lucide'
 import { islandRoles, jobs } from './jobs'
-import { areas, palette, normalize, type Resident, type Area } from './bookmarks'
+import { readPeople, limit, areas, palette, normalize, type Resident, type Area } from './bookmarks'
 import { createPortrait } from './portrait'
 import type { Theme, Period } from './world/scene'
 import { setupClimate } from './climate'
@@ -81,7 +90,13 @@ function website(p: Resident) {
   badge.setAttribute('aria-hidden', 'true')
   const logo = Object.hasOwn(logos, host) ? logos[host] : null
   badge.style.background = logo ? '#' + logo.hex : '#3a929f'
-  if (logo) {
+  if (p.icon) {
+    const img = new Image(18, 18)
+    img.src = p.icon
+    img.alt = ''
+    badge.append(img)
+  } else if (p.badge) badge.textContent = p.badge
+  else if (logo) {
     badge.innerHTML = `<svg viewBox="0 0 24 24" width="17" height="17" fill="white"><path d="${logo.path}"/></svg>`
   } else badge.textContent = Array.from(p.name)[0]?.toUpperCase() ?? '↗'
   const name = document.createElement('span')
@@ -92,6 +107,9 @@ function website(p: Resident) {
 
 export function createUI(options: {
   current: () => number
+  view: () => { yaw: number; pitch: number; zoom: number }
+  refresh: () => void
+  locate: (id: number, p: Resident) => void
   travel: (n: number) => void
   data: () => Resident[]
   change: (data: Resident[], added?: string) => void
@@ -161,11 +179,18 @@ export function createUI(options: {
   let quiet = false
   const now = () => {
     const d = new Date()
-    el('time').textContent = [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')
+    el('time').textContent =
+      [studio.hours ? d.getHours() % 12 || 12 : d.getHours(), d.getMinutes()]
+        .map((n) => String(n).padStart(2, '0'))
+        .join(':') + (studio.hours ? (d.getHours() < 12 ? ' AM' : ' PM') : '')
     el('#date').textContent = `${d.getMonth() + 1}月${d.getDate()}日  ·  星期${'日一二三四五六'[d.getDay()]}`
   }
   now()
   setInterval(now, 4000)
+  window.addEventListener('studio', () => {
+    now()
+    mark()
+  })
   function message(text: string) {
     const note = el('#note')
     note.textContent = text
@@ -183,12 +208,27 @@ export function createUI(options: {
     tip.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px'
     tip.style.top = Math.max(58, y) + 'px'
   }
+  function idleSearch() {
+    if (studio.always && !quiet && !modal.open) {
+      search.hidden = false
+      search.classList.add('idle')
+      controls.hidden = false
+    } else if (search.classList.contains('idle')) search.hidden = true
+  }
+  window.addEventListener('studio', idleSearch)
+  idleSearch()
+  query.addEventListener('focus', () => {
+    search.classList.remove('idle')
+    controls.hidden = true
+  })
   function hideSearch() {
     if (search.hidden) return
     query.blur()
     search.hidden = true
     controls.hidden = false
     query.value = ''
+    el('#suggestions').hidden = true
+    idleSearch()
   }
   const atlas = el('#atlas'),
     routes = el('#routes')
@@ -234,10 +274,15 @@ export function createUI(options: {
     closeMenu()
     hideSearch()
   }
-  setupClimate(theme, list, (sky, period) => {
-    main.dataset.period = period
-    options.season(sky, period)
-  }, closeMenu)
+  setupClimate(
+    theme,
+    list,
+    (sky, period) => {
+      main.dataset.period = period
+      options.season(sky, period)
+    },
+    closeMenu,
+  )
   theme.onclick = () => {
     if (!list.hidden) {
       closeMenu()
@@ -263,6 +308,7 @@ export function createUI(options: {
     clear()
     if (modal.open) modal.close()
     quiet = value
+    idleSearch()
     main.hidden = quiet
     options.quiet(value)
     main.classList.toggle('return', !value)
@@ -287,8 +333,13 @@ export function createUI(options: {
       if (!search.contains(document.activeElement)) hideSearch()
     })
   })
+  const directory = tools(dialog, options.current, options.refresh, options.open, (id, p) => {
+    clear()
+    options.locate(id, p)
+  })
   search.onsubmit = (e) => {
     e.preventDefault()
+    if (directory.submit()) return
     const s = query.value.trim()
     if (!s) {
       query.focus()
@@ -307,7 +358,7 @@ export function createUI(options: {
       clear()
       return
     }
-    if (!search.hidden || e.repeat) return
+    if ((!search.hidden && !search.classList.contains('idle')) || e.repeat) return
     if (/^[1-6]$/.test(e.key)) {
       clear()
       options.travel(Number(e.key) - 1)
@@ -332,7 +383,10 @@ export function createUI(options: {
     el('#close').onclick = () => modal.close()
     if (!modal.open) modal.showModal()
   }
-  modal.onclose = () => preview.stop()
+  modal.onclose = () => {
+    preview.stop()
+    idleSearch()
+  }
   modal.addEventListener('click', (e) => {
     if (e.target !== modal) return
     const box = modal.getBoundingClientRect()
@@ -353,38 +407,49 @@ export function createUI(options: {
     el('#cancel').onclick = back
     el('#confirm').onclick = accept
   }
-  function remove(p: Resident, back: () => void) {
+  function guard(id: number, snapshot: Resident[]) {
+    if (options.current() === id && JSON.stringify(snapshot) === JSON.stringify(readPeople(id))) return true
+    let note = modal.querySelector('p.conflict')
+    if (!note) {
+      note = document.createElement('p')
+      note.className = 'conflict'
+      modal.querySelector('header')!.after(note)
+    }
+    note.textContent = '小岛或书签已在其他页面更改。已阻止写入，请复制草稿后重新打开。'
+    modal.scrollTop = 0
+    return false
+  }
+  function remove(p: Resident, back: () => void, id = options.current(), snapshot = options.data()) {
     confirm(
       '删除村民',
       `确定要从岛上移除「${p.name}」和对应的书签吗？`,
       '删除',
       () => {
+        if (!guard(id, snapshot)) return
         options.change(options.data().filter((d) => d.id !== p.id))
         manage()
       },
       back,
     )
   }
-  function manage() {
+  function manage(filter?: Area) {
+    const id = options.current(),
+      snapshot = options.data()
     dialog(
-      islands[options.current()].name + ' · 村民',
+      islands[options.current()].name + ' · ' + (filter ? areasHere()[filter] : '村民'),
       `
-      <label class="switch">显示头顶昵称<input type="checkbox" id="showNames"></label><div id="list"></div>
+      <button id="library" class="secondary">全岛名册与导入</button><label class="switch">显示头顶昵称<input type="checkbox" id="showNames"></label><div id="list"></div>
       <div class="actions">
         <button id="restore" class="subtle">${svg(RotateCcw, 16)}恢复默认</button>
         <button id="create" class="primary">${svg(UserRoundPlus, 17)}新增村民</button>
       </div>`,
     )
+    el('#library').onclick = directory.library
     const toggle = el<HTMLInputElement>('#showNames')
     toggle.checked = main.dataset.labels !== 'off'
-    toggle.onchange = () => {
-      main.dataset.labels = toggle.checked ? 'on' : 'off'
-      try {
-        localStorage.setItem('islet.labels', main.dataset.labels)
-      } catch {}
-    }
+    toggle.onchange = () => setLabels(toggle.checked)
     const container = el('#list')
-    for (const p of options.data()) {
+    for (const p of snapshot.filter((p) => !filter || p.area === filter)) {
       const row = document.createElement('div')
       row.className = 'person-row'
       const link = document.createElement('button')
@@ -398,16 +463,20 @@ export function createUI(options: {
       edit.className = 'icon'
       edit.innerHTML = svg(Pencil, 17)
       edit.setAttribute('aria-label', '编辑 ' + p.name)
-      edit.onclick = () => form(p, manage)
+      edit.onclick = () => {
+        if (guard(id, snapshot)) form(p, manage)
+      }
       const del = document.createElement('button')
       del.className = 'icon delete'
       del.innerHTML = svg(Trash2, 17)
       del.setAttribute('aria-label', '删除 ' + p.name)
-      del.onclick = () => remove(p, manage)
+      del.onclick = () => {
+        if (guard(id, snapshot)) remove(p, manage)
+      }
       row.append(link, area, edit, del)
       container.append(row)
     }
-    if (!options.data().length)
+    if (!container.childElementCount)
       container.innerHTML = '<p class="prompt">岛上还没有村民，邀请第一位居民吧。</p>'
     el('#restore').onclick = () =>
       confirm(
@@ -415,23 +484,28 @@ export function createUI(options: {
         '当前岛的书签和人物外观将替换为最初的 10 位村民。',
         '恢复默认',
         () => {
+          if (!guard(id, snapshot)) return
           options.change([], 'reset')
           modal.close()
         },
         manage,
       )
-    el('#create').onclick = () => form(undefined, manage)
+    el('#create').onclick = () => {
+      if (guard(id, snapshot)) form(undefined, manage, filter)
+    }
   }
-  function form(item?: Resident, back?: () => void) {
+  function form(item?: Resident, back?: () => void, area: Area = 'field') {
+    const id = options.current(),
+      snapshot = options.data()
     const local = islandRoles(options.current())
-    const choices = options.current() ? [...local, ...islandRoles(0)] : local
+    const choices = [...new Set([...local, ...islandRoles(0), ...(item ? [item.role] : [])])]
     const first = local[0]
     const p: Resident = item
       ? { ...item }
       : {
           name: '',
           url: '',
-          area: 'field',
+          area,
           role: first,
           coat: jobs[first].coat,
           hat: jobs[first].hat,
@@ -450,11 +524,12 @@ export function createUI(options: {
             <div class="traits">
               <div><label for="job">职业</label><button type="button" id="random">${svg(Shuffle, 14)}随机外观</button></div>
               <span class="select-shell"><select id="job">${choices
-                .map(v => `<option value="${v}">${jobs[v].name}</option>`)
+                .map((v) => `<option value="${v}">${jobs[v].name}</option>`)
                 .join('')}</select></span>
               <div class="dyes">${['帽子', '服装'].map((n, i) => `<label><input id="${i ? 'coat' : 'hat'}" aria-label="${n}颜色" type="color">${n}</label>`).join('')}</div>
             </div>
           </div>
+          <details id="traits"><summary>活动方式、外观与图标</summary><div class="pref-pair"></div></details>
           <fieldset><legend>活动区域</legend><div class="zones">${Object.entries(areasHere())
             .map(([v, n]) => `<button type="button" data-zone="${v}">${n}</button>`)
             .join('')}</div></fieldset>
@@ -486,6 +561,89 @@ export function createUI(options: {
       preview.render(el('#portrait'), p)
     }
     refresh()
+    const extra = el('#traits .pref-pair')
+    function field(title: string, input: HTMLInputElement | HTMLSelectElement) {
+      const l = document.createElement('label')
+      l.textContent = title
+      l.append(input)
+      extra.append(l)
+    }
+    const attrs = {
+      mode: ['活动方式', 'free:自由活动', 'local:区域活动', 'fixed:固定位置'],
+      action: ['动作', 'auto:随职业', 'wave:挥手', 'work:工作', 'rest:休息'],
+      style: ['发型', 'short:短发', 'braids:辫子', 'bun:发髻'],
+      headgear: ['帽子款式', 'job:职业帽', 'cap:便帽', 'bare:不戴帽'],
+      expression: ['表情', 'normal:自然', 'smile:欢笑', 'sleep:闭眼'],
+      accessory: ['配饰', 'none:无', 'glasses:眼镜', 'bow:领结'],
+    }
+    for (const k of Object.keys(attrs) as (keyof typeof attrs)[]) {
+      const [label, ...opts] = attrs[k],
+        select = document.createElement('select')
+      select.name = k
+      for (const pair of opts) {
+        const [v, text] = pair.split(':')
+        select.add(new Option(text, v))
+      }
+      select.value = p[k] ?? (k === 'style' && p.role === 'gardener' ? 'braids' : select.options[0].value)
+      select.onchange = () => {
+        Object.assign(p, { [k]: select.value })
+        if (k === 'mode') delete p.pin
+        refresh()
+      }
+      field(label, select)
+    }
+    for (const k of ['skin', 'hair', 'badge'] as const) {
+      const input = document.createElement('input')
+      input.type = k === 'badge' ? 'text' : 'color'
+      input.maxLength = 4
+      input.value = p[k] ?? (k === 'skin' ? '#ffbe94' : k === 'hair' ? '#713d23' : '')
+      input.oninput = () => {
+        p[k] = input.value
+        refresh()
+      }
+      field(k === 'skin' ? '肤色' : k === 'hair' ? '发色' : '文字图标', input)
+    }
+    const custom = document.createElement('input')
+    custom.type = 'file'
+    custom.accept = 'image/png,image/jpeg,image/webp'
+    const removeIcon = document.createElement('button')
+    removeIcon.type = 'button'
+    function iconState() {
+      removeIcon.textContent = p.icon ? '移除自定义图标' : '使用默认图标'
+      removeIcon.disabled = !p.icon
+    }
+    removeIcon.onclick = () => {
+      delete p.icon
+      custom.value = ''
+      iconState()
+    }
+    iconState()
+    custom.onchange = async () => {
+      const file = custom.files?.[0]
+      if (!file) return
+      const submit = el<HTMLButtonElement>('#resident [type=submit]')
+      submit.disabled = true
+      try {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2097152)
+          throw Error()
+        const image = await createImageBitmap(file, { resizeWidth: 32, resizeHeight: 32 })
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 32
+        canvas.getContext('2d')!.drawImage(image, 0, 0)
+        image.close()
+        p.icon = canvas.toDataURL()
+        iconState()
+      } catch {
+        custom.value = ''
+        custom.setCustomValidity('请使用 2 MB 内的 PNG、JPEG 或 WebP')
+        custom.reportValidity()
+        custom.setCustomValidity('')
+      } finally {
+        submit.disabled = false
+      }
+    }
+    field('网站图标', custom)
+    extra.append(removeIcon)
     let customColors = !!item
     job.onchange = () => {
       p.role = job.value as Resident['role']
@@ -511,12 +669,16 @@ export function createUI(options: {
     }
     const zones = [...modal.querySelectorAll<HTMLButtonElement>('[data-zone]')]
     function zone(a: Area) {
+      if (a !== p.area) delete p.pin
       p.area = a
       zones.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.zone === a)))
     }
     zone(p.area)
     zones.forEach((b) => (b.onclick = () => zone(b.dataset.zone as Area)))
-    if (item) el('#remove').onclick = () => remove(p, () => form(p, back))
+    if (item)
+      el('#remove').onclick = () => {
+        if (guard(id, snapshot)) remove(p, () => form(p, back), id, snapshot)
+      }
     el<HTMLFormElement>('#resident').onsubmit = (e) => {
       e.preventDefault()
       const valid = normalize(url.value)
@@ -533,7 +695,18 @@ export function createUI(options: {
       p.nickname = nickname.value.trim()
       p.name = name.value.trim()
       p.url = valid
-      const data = options.data()
+      if (!guard(id, snapshot)) return
+      if (valid.length > 4096) {
+        url.setCustomValidity('网址编码后超过 4096 个字符')
+        url.reportValidity()
+        return
+      }
+      const data = snapshot
+      if (!item && data.length >= limit) {
+        url.setCustomValidity('每岛最多 100 位村民，请选择其他小岛')
+        url.reportValidity()
+        return
+      }
       modal.close()
       options.change(item ? data.map((d) => (d.id === p.id ? p : d)) : [...data, p], p.id)
       options.tone(810)
@@ -541,20 +714,29 @@ export function createUI(options: {
     if (!item) name.focus()
   }
   el('#add').onclick = () => form()
-  el('#manage').onclick = manage
-  preferences(dialog, () => {
-    closeMenu()
-    if (!enabledIslands().includes(options.current())) {
-      options.travel(0)
-    } else mark()
-  }, options.quality)
+  el('#manage').onclick = () => manage()
+  preferences(
+    dialog,
+    options.current,
+    options.view,
+    () => {
+      closeMenu()
+      if (!enabledIslands().includes(options.current())) {
+        options.travel(0)
+      } else mark()
+    },
+    options.quality,
+  )
   return {
     form,
+    manage,
+    website,
     showTip,
     placeTip,
     message,
     mark,
-    blocked: () => !routes.hidden || modal.open || !search.hidden || !list.hidden,
+    blocked: () =>
+      !routes.hidden || modal.open || (!search.hidden && !search.classList.contains('idle')) || !list.hidden,
     quiet: () => quiet,
     restore: () => hide(false),
     clear,

@@ -199,14 +199,14 @@
   background: transparent;
   box-shadow: none;
 }
-[data-ui-style=liquid] #labels span {
+[data-ui-style=liquid] #labels button {
   background: linear-gradient(160deg,#ffffffcf,#e1f8ff70 62%,#ffffffae);
   backdrop-filter: blur(6px) saturate(150%);
   color: #142f3a;
   box-shadow: var(--rim), 0 2px 5px #152f4354;
   text-shadow: 0 1px 2px #fffc;
 }
-[data-ui-style=liquid] #ui[data-label-style=game] #labels span {
+[data-ui-style=liquid] #ui[data-label-style=game] #labels button {
   background: linear-gradient(160deg,#496277ad,#102339bf 60%,#223b51ba);
   box-shadow: inset 0 0 0 1px #ffda7d, inset 0 2px 2px #fff7, 0 0 0 2px #20202baf, 0 3px 0 #14152399;
 }

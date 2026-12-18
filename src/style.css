@@ -820,7 +820,7 @@ legend {
 #ui[data-labels='off'] #labels {
   display: none;
 }
-#labels span {
+#labels button {
   position: absolute;
   top: 0;
   left: 0;
@@ -840,7 +840,7 @@ legend {
   box-shadow: 0 2px 6px #39290b30;
   will-change: transform;
 }
-#ui[data-label-style=game] #labels span {
+#ui[data-label-style=game] #labels button {
   background: #142032dc;
   color: #fff5bf;
   border-radius: 3px;
@@ -956,7 +956,7 @@ legend {
   border-bottom: var(--border);
 }
 @media (max-width: 660px) {
-  #labels span {
+  #labels button {
     font-size: 10px;
     line-height: 16px;
     padding: 0 4px;

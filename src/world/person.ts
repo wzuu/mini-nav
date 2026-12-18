@@ -1,10 +1,11 @@
+import { perform } from './work'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import { jobs, type Role } from '../jobs'
 import { islandHat, islandOutfit, islandProp, fabrics } from './costumes'
 
-type Costume = { role: Role; hat: string; coat: string }
+type Costume = import('../bookmarks').Resident
 type Paint = THREE.ColorRepresentation
 type Point = [number, number, number]
 
@@ -28,6 +29,7 @@ const palette = {
 
 // Model pieces in the same rest pose. Each moving joint gets one vertex-coloured mesh.
 export class Pieces {
+  constructor(private simple = false) {}
   private parts: THREE.BufferGeometry[] = []
 
   add(g: THREE.BufferGeometry, paint: Paint, x = 0, y = 0, z = 0) {
@@ -52,7 +54,7 @@ export class Pieces {
     yaw = 0,
     n = 10,
   ) {
-    const segments = Math.min(n, Math.max(w, h, d) < 0.08 ? 6 : 12)
+    const segments = Math.min(this.simple ? 6 : n, Math.max(w, h, d) < 0.08 ? 6 : 12)
     const g = new THREE.SphereGeometry(1, segments, Math.ceil(segments * 0.65))
     g.scale(w, h, d).rotateZ(roll).rotateY(yaw)
     this.add(g, paint, x, y, z)
@@ -60,7 +62,7 @@ export class Pieces {
 
   profile(paint: Paint, rings: [number, number][], depth = 0.91, x = 0, z = 0, n = 12) {
     const path = rings.map(([radius, y]) => new THREE.Vector2(radius, y))
-    this.add(new THREE.LatheGeometry(path, n).scale(1, 1, depth), paint, x, 0, z)
+    this.add(new THREE.LatheGeometry(path, this.simple ? 6 : n).scale(1, 1, depth), paint, x, 0, z)
   }
 
   line(paint: Paint, radius: number, from: Point, to: Point, round = false) {
@@ -69,7 +71,7 @@ export class Pieces {
     const middle = a.addScaledVector(delta, 0.5)
     const length = delta.length()
     const g = round
-      ? new THREE.CapsuleGeometry(radius, length, 2, 8)
+      ? new THREE.CapsuleGeometry(radius, length, this.simple ? 1 : 2, this.simple ? 4 : 8)
       : new THREE.CylinderGeometry(radius, radius, length, 7)
     g.applyQuaternion(
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()),
@@ -230,8 +232,24 @@ function headwear(head: Pieces, { role, hat }: Costume) {
   }
 }
 
-function face(head: Pieces, eyes: Pieces, role: Role) {
-  const { hair, skin } = colors(role)
+function face(head: Pieces, eyes: Pieces, config: Costume) {
+  const { role, hair = colors(role).hair, skin = colors(role).skin } = config
+  if (config.style === 'bun') head.oval(hair, 0, 0.89, -0.2, 0.145, 0.14, 0.14)
+  if (config.accessory === 'bow')
+    for (const s of [-1, 1]) head.oval(config.coat, s * 0.05, 0.555, 0.165, 0.06, 0.04, 0.03)
+  if (config.accessory === 'glasses') {
+    head.line(navy, 0.008, [-0.04, 0.71, 0.244], [0.04, 0.71, 0.244], true)
+    for (const s of [-1, 1])
+      for (let j = 0; j < 12; j++) {
+        const pt = (i: number): Point => [
+          s * 0.09 + 0.064 * Math.cos((i * Math.PI) / 6),
+          0.71 + 0.056 * Math.sin((i * Math.PI) / 6),
+          0.244,
+        ]
+        head.line(navy, 0.007, pt(j), pt(j + 1), true)
+      }
+  }
+
   head.oval(hair, 0, 0.729, -0.04, 0.252, 0.222, 0.21, 0, 0, 16)
   head.oval(skin, 0, 0.701, 0.018, 0.247, 0.214, 0.215, 0, 0, 18)
   for (const s of [-1, 1]) {
@@ -240,7 +258,7 @@ function face(head: Pieces, eyes: Pieces, role: Role) {
     head.oval('#ff876b', s * 0.146, 0.662, 0.186, 0.041, 0.022, 0.009, 0, s * 0.58)
     eyes.oval('#271e23', s * 0.091, 0.708, 0.217, 0.019, 0.029, 0.012, 0, s * 0.29)
     eyes.oval('#fffce9', s * 0.091 - 0.004, 0.718, 0.227, 0.005, 0.006, 0.004, 0, 0, 6)
-    if (role === 'gardener') {
+    if (config.style === 'braids' || (!config.style && role === 'gardener')) {
       head.oval(hair, s * 0.221, 0.616, -0.056, 0.074, 0.1, 0.085, s * 0.28)
       head.oval(honey, s * 0.24, 0.552, -0.056, 0.055, 0.029, 0.061)
       head.oval(hair, s * 0.256, 0.509, -0.061, 0.051, 0.057, 0.063, s * 0.48)
@@ -251,7 +269,17 @@ function face(head: Pieces, eyes: Pieces, role: Role) {
   head.oval(hair, -side * 0.092, 0.832, 0.161, 0.085, 0.034, 0.032, side * 0.28)
   head.oval('#f29268', 0, 0.679, 0.23, 0.017, 0.013, 0.011)
   for (const s of [-1, 1]) {
-    head.line('#873831', 0.005, [0, 0.64, 0.225], [s * 0.024, 0.649, 0.224], true)
+    head.line(
+      '#873831',
+      0.005,
+      [0, 0.64, 0.225],
+      [
+        s * (config.expression === 'smile' ? 0.043 : 0.024),
+        config.expression === 'smile' ? 0.66 : 0.649,
+        0.224,
+      ],
+      true,
+    )
   }
 }
 
@@ -421,18 +449,22 @@ function prop(arm: Pieces, role: Role) {
   }
 }
 
-export function createPerson(config: Costume) {
+export function createPerson(config: Costume, simple = false) {
   const { role, coat } = config
-  const { skin, pants } = colors(role)
+  const { skin = colors(role).skin } = config
+  const { pants } = colors(role)
   const basket = role === 'farmer' || role === 'gardener'
   const root = new THREE.Group()
   root.name = role
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })
-  const bodyParts = new Pieces()
-  const headParts = new Pieces()
-  const eyeParts = new Pieces()
-  face(headParts, eyeParts, role)
-  headwear(headParts, config)
+  const bodyParts = new Pieces(simple)
+  const headParts = new Pieces(simple)
+  const eyeParts = new Pieces(simple)
+  face(headParts, eyeParts, config)
+  if (config.headgear === 'cap') {
+    headParts.oval(config.hat, 0, 0.89, 0, 0.269, 0.137, 0.237)
+    headParts.oval(config.hat, 0, 0.861, 0.2, 0.216, 0.021, 0.15)
+  } else if (config.headgear !== 'bare') headwear(headParts, config)
   outfit(bodyParts, config)
   if (basket) produceBasket(bodyParts, role === 'gardener')
 
@@ -446,13 +478,13 @@ export function createPerson(config: Costume) {
   head.add(eyes)
 
   const limbs = [-1, 1].map((s) => {
-    const legParts = new Pieces()
+    const legParts = new Pieces(simple)
     legParts.line(pants, 0.064, [s * 0.077, 0.105, 0], [s * 0.077, 0.204, 0], true)
     legParts.oval('#563128', s * 0.077, 0.058, 0.024, 0.077, 0.058, 0.109)
     const leg = legParts.finish(material, s * 0.077, 0.21, 0)
     root.add(leg)
 
-    const armParts = new Pieces()
+    const armParts = new Pieces(simple)
     const loaded = basket || s === (role === 'postman' ? -1 : 1)
     const shoulder: Point = [s * 0.155, 0.426, 0]
     const hand: Point = basket
@@ -472,13 +504,14 @@ export function createPerson(config: Costume) {
   })
 
   const phase = Math.random() * 2 * Math.PI
-  function animate(time: number, walk: number, liftOff = 0, roll = 0, squash = 0) {
+  function animate(time: number, walk: number, liftOff = 0, roll = 0, squash = 0, greet = false) {
     const t = time + phase
     const stride = 9.2 * time + phase
     const swing = walk * Math.sin(stride)
     const lift = walk * Math.cos(stride)
     const breath = Math.sin(t * 2.7)
     body.position.y = 0.35 + 0.004 * breath + 0.014 * lift * lift
+    body.rotation.x = 0
     body.rotation.z = 0.012 * Math.sin(1.6 * t) + 0.038 * swing
     body.rotation.y = 0.095 * swing
     body.position.y -= 0.055 * squash
@@ -489,11 +522,28 @@ export function createPerson(config: Costume) {
     head.rotation.z = 0.043 * Math.cos(t * 1.47) - 0.022 * swing
     head.rotation.z -= roll * 0.34
     head.rotation.x -= liftOff * 0.18
-    eyes.scale.y = liftOff > 0.3 ? 1.16 : Math.min(1, 0.08 + 14 * Math.abs((t % 4.1) - 2))
+    eyes.scale.y =
+      config.expression === 'sleep'
+        ? 0.12
+        : liftOff > 0.3
+          ? 1.16
+          : Math.min(1, 0.08 + 14 * Math.abs((t % 4.1) - 2))
     for (const { leg, arm, loaded, s } of limbs) {
       const kick = Math.sin(t * 14 + s * 1.55)
       leg.rotation.x = -0.52 * s * swing + liftOff * (0.48 * kick - 0.24)
       leg.rotation.z = s * (liftOff * (0.28 + 0.15 * kick) + 0.22 * squash)
+      if (!liftOff && walk < 0.15) {
+        const wave =
+          config.action === 'wave' || (greet && config.action === 'auto') || (greet && !config.action)
+        const work =
+          config.action === 'work' || (!wave && config.action !== 'rest' && Math.sin(t * 0.84) > 0.15)
+        if (wave && s === -1) {
+          arm.rotation.z = -2.22 + 0.27 * Math.sin(t * 8)
+          arm.rotation.x = -0.3
+        } else if (work) {
+          perform(role, t, s, arm.rotation, body.rotation)
+        }
+      }
       // Compensate for the support height of a rolling ellipsoid shoe.
       const sin = Math.sin(leg.rotation.x)
       const cos = Math.cos(leg.rotation.x)

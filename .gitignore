@@ -4,3 +4,4 @@ output/
 .playwright-cli/
 *.zip
 
+test-results/

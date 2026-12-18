@@ -1,8 +1,27 @@
+import { studio } from '../studio'
 import { bindGlassControls } from './glass-controls'
-import { getGlassEngine, SPRINGS, stepSpring, type GlassEngine, type GlassView, type Rgb } from '../vendor/liquid-glass/engine'
+import {
+  getGlassEngine,
+  SPRINGS,
+  stepSpring,
+  type GlassEngine,
+  type GlassView,
+  type Rgb,
+} from '../vendor/liquid-glass/engine'
 import type { Quality } from '../preferences'
 
-const ids = ['clock', 'controls', 'searchbar', 'theme', 'sound', 'hide', 'settings', 'arrival', 'nextBoat', 'tip']
+const ids = [
+  'clock',
+  'controls',
+  'searchbar',
+  'theme',
+  'sound',
+  'hide',
+  'settings',
+  'arrival',
+  'nextBoat',
+  'tip',
+]
 
 // Original Liquid Glass engine, with the rendered island as its backdrop instead of a DOM snapshot.
 function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElement, signal: AbortSignal) {
@@ -12,24 +31,56 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
   canvas.className = 'optics'
   canvas.setAttribute('aria-hidden', 'true')
   if (panel) {
-    const pin = () => { canvas.style.translate = '0 ' + host.scrollTop + 'px' }
+    const pin = () => {
+      canvas.style.translate = '0 ' + host.scrollTop + 'px'
+    }
     host.addEventListener('scroll', pin, { signal, passive: true })
     pin()
   }
-  const press = { x: 0, v: 0 }, horizontal = { ...press }, vertical = { ...press }
+  const press = { x: 0, v: 0 },
+    horizontal = { ...press },
+    vertical = { ...press }
   let down = false
   let hover = false
-  const release = () => { down = false; engine.wake() }
+  const release = () => {
+    down = false
+    engine.wake()
+  }
   if (!panel) {
-    host.addEventListener('pointerenter', e => { hover = e.pointerType !== 'touch'; engine.wake() }, { signal })
-    host.addEventListener('pointerleave', () => { hover = false; release() }, { signal })
-    host.addEventListener('pointerdown', () => { down = true; engine.wake() }, { signal })
+    host.addEventListener(
+      'pointerenter',
+      (e) => {
+        hover = e.pointerType !== 'touch'
+        engine.wake()
+      },
+      { signal },
+    )
+    host.addEventListener(
+      'pointerleave',
+      () => {
+        hover = false
+        release()
+      },
+      { signal },
+    )
+    host.addEventListener(
+      'pointerdown',
+      () => {
+        down = true
+        engine.wake()
+      },
+      { signal },
+    )
     host.addEventListener('pointercancel', release, { signal })
     window.addEventListener('pointerup', release, { signal })
     window.addEventListener('blur', release, { signal })
   }
   const view: GlassView = {
-    canvas, ctx: canvas.getContext('2d')!, dirty: true, visible: false, button: !panel,
+    canvas,
+    ctx: canvas.getContext('2d')!,
+    dirty: true,
+    visible: false,
+    button: !panel,
     step(dt, reduced) {
       const advance = (s: typeof press, target: number, spring: Parameters<typeof stepSpring>[2]) => {
         if (!reduced) return stepSpring(s, target, spring, dt)
@@ -47,38 +98,65 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
       const h = panel ? host.clientHeight : box.height
       if (!w || !h) return null
       const size = panel ? Math.min(h, 100) : h
-      const pad = panel ? 0 : Math.ceil(size * .85)
-      const width = w + pad * 2, height = h + pad * 2
+      const pad = panel ? 0 : Math.ceil(size * 0.85)
+      const width = w + pad * 2,
+        height = h + pad * 2
       const pc = Math.min(1, Math.max(0, press.x))
-      const hx = w / 2 * (1 + press.x * .08) + horizontal.x * size * .08
-      const hy = h / 2 * (1 + press.x * .08) + vertical.x * size * .08
+      const hx = (w / 2) * (1 + press.x * 0.08) + horizontal.x * size * 0.08
+      const hy = (h / 2) * (1 + press.x * 0.08) + vertical.x * size * 0.08
       const radius = panel ? parseFloat(getComputedStyle(host).borderTopLeftRadius) : Math.min(hx, hy)
       const unit = size / 120
       const dark = (!panel || clock) && document.getElementById('ui')!.dataset.period === 'night'
-      const color: Rgb = dark ? [.08,.13,.19] : [1,1,1]
-      const surface: Rgb = dark ? [.09,.24,.34] : [.51,.81,.88]
+      const color: Rgb = dark ? [0.08, 0.13, 0.19] : [1, 1, 1]
+      const surface: Rgb = dark ? [0.09, 0.24, 0.34] : [0.51, 0.81, 0.88]
       const paint = (ctx: CanvasRenderingContext2D, reach = 0) => {
         ctx.fillStyle = dark ? '#173d57' : '#86d3dd'
-        ctx.fillRect(-reach, -reach, width + reach*2, height + reach*2)
+        ctx.fillRect(-reach, -reach, width + reach * 2, height + reach * 2)
         ctx.drawImage(picture, pad - box.left, pad - box.top, innerWidth, innerHeight)
       }
       return {
-        left: panel ? 0 : -pad-host.clientLeft, top: panel ? 0 : -pad-host.clientTop, width, height, unit,
-        cx: width/2, cy: height/2, hx, hy, radius, bodyX: 0,
-        bevel: Math.min(50.4 + 11.6*pc, radius/unit*1.2),
-        shadow: panel ? 0 : .12*(.55+.45*pc), shadowSoftness: 34*(.6+.4*pc),
-        shadowOffset: 22*(.5+.5*pc), strength: 1, color, surface, edgeClear: .2,
-        cursorLight: true, pointerLight: true, screenX: box.left+w/2, screenY: box.top+h/2,
+        left: panel ? 0 : -pad - host.clientLeft,
+        top: panel ? 0 : -pad - host.clientTop,
+        width,
+        height,
+        unit,
+        cx: width / 2,
+        cy: height / 2,
+        hx,
+        hy,
+        radius,
+        bodyX: 0,
+        bevel: Math.min(50.4 + 11.6 * pc, (radius / unit) * 1.2),
+        shadow: panel ? 0 : 0.12 * (0.55 + 0.45 * pc),
+        shadowSoftness: 34 * (0.6 + 0.4 * pc),
+        shadowOffset: 22 * (0.5 + 0.5 * pc),
+        strength: 1,
+        color,
+        surface,
+        edgeClear: 0.2,
+        cursorLight: true,
+        pointerLight: true,
+        screenX: box.left + w / 2,
+        screenY: box.top + h / 2,
         reflection: { height: size, live: true, paint },
         refraction: {
-          paint: ctx => paint(ctx), refract: 44-7*pc, magnify: 0, dispersion: .12,
-          blurCenter: .35, blurEdge: 2.2, frost: clock ? (dark ? .46 : .31) : panel ? .64 : dark ? .42 : .3,
+          paint: (ctx) => paint(ctx),
+          refract: 44 - 7 * pc,
+          magnify: 0,
+          dispersion: 0.12,
+          blurCenter: 0.35,
+          blurEdge: 2.2,
+          frost: clock ? (dark ? 0.46 : 0.31) : panel ? 0.64 : dark ? 0.42 : 0.3,
           blur: panel && !clock ? 12 : 0,
         },
       }
     },
-    drawn() { if (!host.hasAttribute('data-lens')) host.setAttribute('data-lens','') },
-    lost() { host.removeAttribute('data-lens') },
+    drawn() {
+      if (!host.hasAttribute('data-lens')) host.setAttribute('data-lens', '')
+    },
+    lost() {
+      host.removeAttribute('data-lens')
+    },
   }
   host.append(canvas)
   engine.add(view)
@@ -108,7 +186,7 @@ export function createGlass(scene: HTMLCanvasElement) {
     const abort = new AbortController()
     const picture = document.createElement('canvas')
     const ctx = picture.getContext('2d', { alpha: false })!
-    const views = ids.map(id => mount(engine, document.getElementById(id)!, picture, abort.signal))
+    const views = ids.map((id) => mount(engine, document.getElementById(id)!, picture, abort.signal))
     const controls = bindGlassControls(engine, ui, picture)
     document.documentElement.dataset.refraction = 'on'
     let last = -Infinity
@@ -116,24 +194,25 @@ export function createGlass(scene: HTMLCanvasElement) {
       capture(quality: Quality) {
         if (ui.hidden) return
         const now = performance.now()
-        if (now-last < (quality === 'high' ? 30 : 60)) return
+        if (now - last < (studio.pace === 2 ? 125 : quality === 'high' ? 30 : 60)) return
         last = now
         // Copy before the WebGL drawing buffer is discarded. All lenses share this frame.
-        const ratio = Math.min(1, innerWidth/scene.width)
-        const w = Math.round(scene.width*ratio), h = Math.round(scene.height*ratio)
+        const ratio = Math.min(1, innerWidth / scene.width)
+        const w = Math.round(scene.width * ratio),
+          h = Math.round(scene.height * ratio)
         if (picture.width !== w || picture.height !== h) {
           picture.width = w
           picture.height = h
         }
         ctx.drawImage(scene, 0, 0, w, h)
-        views.forEach(v => v.refresh())
+        views.forEach((v) => v.refresh())
         controls.refresh()
         engine.wake()
       },
       dispose() {
         controls.dispose()
         abort.abort()
-        views.forEach(v => v.dispose())
+        views.forEach((v) => v.dispose())
         delete document.documentElement.dataset.refraction
       },
     }

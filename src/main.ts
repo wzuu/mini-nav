@@ -1,7 +1,11 @@
+import { studio } from './studio'
+import { ambience } from './ambient'
+import { archive, remember } from './storage'
 import type { Toss } from './world/toss'
 import { lastIsland } from './islands'
 import './style.css'
 import './liquid.css'
+import './navigation.css'
 import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
 import { createWorld } from './world/scene'
 import { defaultPeople, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
@@ -9,7 +13,11 @@ import { createUI, el } from './chrome'
 
 let island = lastIsland(enabledIslands())
 const canvas = el<HTMLCanvasElement>('#island')
-const webgl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' })
+const webgl = canvas.getContext('webgl2', {
+  alpha: false,
+  antialias: false,
+  powerPreference: 'high-performance',
+})
 // If hardware acceleration is unavailable the bookmarks and search still work.
 const world = webgl
   ? createWorld(canvas, island)
@@ -30,6 +38,8 @@ const world = webgl
       cancelSlide: () => {},
       moving: () => false,
       boatAt: () => false,
+      buildingAt: () => undefined,
+      pinAt: () => undefined,
     }
 const { view } = world
 let residents = readPeople(island)
@@ -57,9 +67,15 @@ let hovering = '',
   navigating = false,
   announce = '',
   announceTimer = 0
-const resetView = () => Object.assign(view, { yaw: 0, pitch: 0.595, zoom: 1 })
+const resetView = () => {
+  const { yaw, pitch, zoom } = studio.layouts[island]
+  Object.assign(view, { yaw, pitch, zoom })
+}
+resetView()
+ambience()
 function open(url: string) {
   if (navigating) return
+  remember(url)
   navigating = true
   el('#tip').classList.add('visit')
   tone(880)
@@ -96,6 +112,18 @@ function updateAnchor() {
 }
 function change(data: Resident[], added = '') {
   highlight()
+  if (JSON.stringify(residents) !== JSON.stringify(readPeople(island))) {
+    ui.message('数据已变化，请重新操作')
+    refresh()
+    return
+  }
+  const removed = residents.filter((p) => added === 'reset' || !data.some((v) => v.id === p.id))
+  try {
+    archive(island, removed)
+  } catch {
+    ui.message('回收站写入失败，未删除')
+    return
+  }
   residents = added === 'reset' ? defaultPeople(island) : data
   world.people.sync(residents, added)
   if (!savePeople(island, residents)) ui.message('存储不可用，本次修改仅在当前页面生效')
@@ -124,6 +152,7 @@ function travel(n: number, dir?: number) {
   }
   world.slide(n, dir ?? (n > island ? 1 : -1))
   island = n
+  resetView()
   residents = readPeople(island)
   world.people.sync(residents)
   ui.mark(true)
@@ -132,7 +161,26 @@ function travel(n: number, dir?: number) {
     localStorage.setItem('islet.island', String(n))
   } catch {}
 }
+function refresh() {
+  highlight()
+  residents = readPeople(island)
+  world.people.sync(residents)
+}
 const ui = createUI({
+  refresh,
+  view: () => ({ ...view }),
+  locate(id, p) {
+    travel(id)
+    resetView()
+    setTimeout(() => {
+      if (island === id) {
+        highlight(p)
+        setTimeout(() => {
+          if (hovering === p.id) highlight()
+        }, 2800)
+      }
+    }, 720)
+  },
   travel,
   current: () => island,
   data: () => residents,
@@ -243,7 +291,11 @@ canvas.addEventListener('pointerdown', (e) => {
   if (down) {
     highlight(down)
     pressedAt = performance.now()
-    if (!axis) holdTimer = window.setTimeout(liftResident, 210)
+    if (!axis && e.pointerType === 'touch')
+      holdTimer = window.setTimeout(() => {
+        liftResident()
+        if (held) ui.message('松开编辑村民')
+      }, 570)
   }
 })
 canvas.addEventListener('pointermove', (e) => {
@@ -303,9 +355,13 @@ canvas.addEventListener('pointerleave', () => {
 })
 // Canvas taps are handled by pointerup. A synthesized click after touchend
 // could otherwise hit the edit dialog opened by a stationary long press.
-canvas.addEventListener('touchend', (e) => {
-  if (e.cancelable) e.preventDefault()
-}, { passive: false })
+canvas.addEventListener(
+  'touchend',
+  (e) => {
+    if (e.cancelable) e.preventDefault()
+  },
+  { passive: false },
+)
 canvas.addEventListener('pointercancel', cancelGesture)
 canvas.addEventListener('lostpointercapture', (e) => {
   if (pressed.has(e.pointerId)) cancelGesture()
@@ -320,11 +376,16 @@ canvas.addEventListener('pointerup', (e) => {
   clearTimeout(holdTimer)
   canvas.classList.remove('dragging')
   if (held) {
-    const edit = e.pointerType === 'touch' && !dragging && performance.now() - pressedAt >= 570
+    const edit = e.pointerType === 'touch' && !dragging
     releaseResident(!dragging)
     axis = ''
     if (edit && down && !ui.blocked()) ui.form(down)
-    else if (dragging) tone(525)
+    else if (dragging && down && (down.mode === 'fixed' || e.altKey)) {
+      const pin = world.pinAt(e.clientX, e.clientY)
+      if (pin && JSON.stringify(residents.find((p) => p.id === down?.id)) === JSON.stringify(down))
+        change(residents.map((p) => (p.id === down?.id ? { ...p, mode: 'fixed', pin } : p)))
+      else ui.message('请选择岛内空地')
+    } else if (dragging) tone(525)
     return
   }
   if (axis === 'slide') {
@@ -345,6 +406,11 @@ canvas.addEventListener('pointerup', (e) => {
   }
   if (down) {
     open(down.url)
+    return
+  }
+  const area = world.buildingAt(e.clientX, e.clientY)
+  if (area) {
+    ui.manage(area)
     return
   }
   const ripple = document.createElement('span')
@@ -373,6 +439,9 @@ canvas.addEventListener(
   },
   { passive: false },
 )
+window.addEventListener('studio', () => {
+  previous = []
+})
 let previous: Resident[] = []
 window.addEventListener('storage', (e) => {
   if (e.key === 'islet.labels') el('#ui').dataset.labels = e.newValue || 'on'
@@ -388,7 +457,17 @@ const measure = new ResizeObserver((entries) => {
     if (width) widths.set(entry.target, Math.round(width))
   }
 })
-function track() {
+let lastTrack = 0
+function track(now: number) {
+  if (
+    now - lastTrack < (residents.length > 30 ? 65 : studio.pace === 2 ? 100 : 30) &&
+    !pressed.size &&
+    !hovering
+  ) {
+    requestAnimationFrame(track)
+    return
+  }
+  lastTrack = now
   const moving = world.moving()
   if (labels.hidden !== moving) labels.hidden = moving
   if (!labels.hidden && !document.hidden && !ui.quiet() && el('#ui').dataset.labels !== 'off') {
@@ -397,8 +476,23 @@ function track() {
       measure.disconnect()
       labels.replaceChildren(
         ...residents.map((p) => {
-          const span = document.createElement('span')
-          span.textContent = p.nickname || p.name
+          const span = document.createElement('button')
+          span.type = 'button'
+          span.title = p.name + ' · ' + new URL(p.url).hostname
+          span.onclick = () => open(p.url)
+          span.oncontextmenu = (e) => {
+            e.preventDefault()
+            ui.form(p)
+          }
+          span.onpointerenter = () => world.people.focus(p.id)
+          span.onpointerleave = () => world.people.focus(hovering)
+          span.onfocus = () => world.people.focus(p.id)
+          span.onblur = () => world.people.focus(hovering)
+          if (studio.icons || p.icon || p.badge) {
+            const site = ui.website(p)
+            site.lastElementChild!.textContent = p.nickname || p.name
+            span.append(site)
+          } else span.textContent = p.nickname || p.name
           measure.observe(span)
           return span
         }),
@@ -406,7 +500,7 @@ function track() {
     }
     const boxes: number[][] = []
     const compact = innerWidth < 660
-    const height = compact ? 17 : 21
+    const height = studio.label === 1 ? 24 : studio.label === 2 ? 16 : compact ? 17 : 21
     // Reserve room for faces when two villagers pass one another.
     const anchors = residents.map((p) => world.people.anchor(p.id))
     for (const a of anchors) {
@@ -415,7 +509,8 @@ function track() {
     residents.forEach((p, i) => {
       const node = labels.children[i] as HTMLElement,
         a = anchors[i]
-      const hidden = !a || p.id === hovering || p.id === announce
+      const hidden =
+        !a || (i >= 30 && !p.favorite && view.zoom < 1.45) || p.id === hovering || p.id === announce
       if (node.hidden !== hidden) node.hidden = hidden
       if (!a || node.hidden) return
       const width = widths.get(node) ?? 60

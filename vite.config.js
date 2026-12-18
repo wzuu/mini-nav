@@ -10,5 +10,10 @@ export default {
     __COAST__: JSON.stringify(deflateRawSync(field, { level: 9 }).toString('base64')),
     __COAST_SIZE__: n,
   },
-  build: { chunkSizeWarningLimit: 850 },
+  build: {
+    chunkSizeWarningLimit: process.env.ISLET_INLINE ? 1300 : 850,
+    ...(process.env.ISLET_INLINE
+      ? { outDir: 'output/inline', rollupOptions: { output: { inlineDynamicImports: true } } }
+      : {}),
+  },
 }

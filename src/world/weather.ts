@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, random, sunMix, TAU } from './base'
+import { Batch, random, sunMix } from './base'
 import { radial } from './terrain'
 
 function flakes() {

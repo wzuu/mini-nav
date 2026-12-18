@@ -13,7 +13,10 @@ import { weather, chimneySmoke } from './weather'
 import { destination } from './destinations'
 import { shadeSpots } from './terrain'
 import { readPeople } from '../bookmarks'
-import { contours } from '../islands'
+import { studio } from '../studio'
+import { islandLayout } from './layout'
+import { wildlife, decorations } from './wildlife'
+import type { Area } from '../bookmarks'
 
 export type Theme = 'autumn' | 'snow' | 'cloud' | 'mist' | 'rain' | 'storm'
 export type Period = 'day' | 'dawn' | 'dusk' | 'night'
@@ -51,6 +54,8 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   const prepareShadows = setupSunShadow(sun)
   prepareShadows(scene)
   function build(id: number) {
+    const config = studio.layouts[id]
+    const layout = islandLayout(id, config.axis, config.road)
     shadeSpots.length = 0
     const root = new T.Group()
     const chimneys: T.Vector3[] = []
@@ -72,24 +77,37 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
         animations.push(model.update)
       }
     } else {
-      const other = destination(id)
+      const other = destination(id, layout)
       root.add(other.group)
       chimneys.push(...other.chimneys)
       animations.push(other.update)
     }
     if (chimneys.length) root.add(chimneySmoke(chimneys))
-    root.add(makeGround(id))
+    root.add(makeGround(id, layout))
+    animations.push(wildlife(root, id, layout))
+    const props = decorations(id, layout)
+    if (props) root.add(props)
     root.visible = false
     prepareShadows(root)
-    const people = createResidents(root, camera, prepareShadows)
+    const people = createResidents(root, layout, camera, prepareShadows)
     people.hide(quiet)
-    return { root, people, boat: pier.boat, id, update: (t: number, s: number) => animations.forEach((f) => f(t, s)) }
+    return {
+      layout,
+      root,
+      people,
+      boat: pier.boat,
+      id,
+      update: (t: number, s: number) => animations.forEach((f) => f(t, s)),
+    }
   }
-  // Build each destination once, on first visit. Only the two currently in view draw.
+  // Keep the most recently visited islands. Both ends of a crossing stay resident.
   const cache = new Map<number, ReturnType<typeof build>>()
   function get(id: number) {
     if (!cache.has(id)) cache.set(id, build(id))
-    return cache.get(id)!
+    const part = cache.get(id)!
+    cache.delete(id)
+    cache.set(id, part)
+    return part
   }
   let active = get(initial),
     other = active,
@@ -115,12 +133,29 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     raycaster.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     return raycaster.intersectObject(active.boat, true).length !== 0
   }
+  function prune() {
+    const cap = quality === 'smooth' || studio.pace === 2 ? 2 : quality === 'balanced' ? 3 : 4
+    for (const [id, part] of cache) {
+      if (cache.size <= cap) return
+      if (part === active || part === other) continue
+      part.root.traverse((o) => {
+        if (!(o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points)) return
+        o.geometry.dispose()
+        for (const mat of [o.material].flat()) {
+          mat.map?.dispose()
+          mat.dispose()
+        }
+      })
+      cache.delete(id)
+    }
+  }
   function finish() {
     renderer.shadowMap.needsUpdate = true
     active.root.visible = other.root.visible = false
     scene.remove(goal === 1 ? active.root : other.root)
     if (goal === 1) active = other
     other = active
+    prune()
     progress = goal = 0
     held = false
   }
@@ -131,6 +166,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       if (other !== active) scene.remove(other.root)
       active.people.landAll()
       other = get(id)
+      prune()
       if (other !== active) scene.add(other.root)
       other.people.sync(readPeople(id))
       progress = 0
@@ -139,6 +175,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     held = fraction !== undefined
     if (held) progress = fraction!
     goal = held || active === other ? 0 : 1
+    climate()
     elapsed = 0
     origin = progress
   }
@@ -159,9 +196,16 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     if (other !== active) position(other, distance * (1 - progress))
     water.first.value.set(active.root.position.x, active.root.position.z)
     water.second.value.set(other.root.position.x, other.root.position.z)
-    water.shapeA.value.fromArray(contours[active.id])
-    water.shapeB.value.fromArray(contours[other.id])
+    water.shapeA.value.fromArray(active.layout.shape)
+    water.shapeB.value.fromArray(other.layout.shape)
     water.water.value.copy(tones[active.id]).lerp(tones[other.id], progress)
+    const sea = studio.layouts[goal === 1 ? other.id : active.id].sea
+    if (sea)
+      water.water.value.set(
+        Number.parseInt(sea.slice(1, 3), 16) / 128,
+        Number.parseInt(sea.slice(3, 5), 16) / 223,
+        Number.parseInt(sea.slice(5), 16) / 228,
+      )
     if (active !== other) renderer.shadowMap.needsUpdate = true
   }
   let period: Period = 'day'
@@ -185,7 +229,20 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
                 : 0,
     }
   }
+  let globalTheme = theme as Theme,
+    globalPeriod = period as Period
+  function climate() {
+    const cfg = studio.layouts[goal === 1 ? other.id : active.id]
+    theme = ([globalTheme, 'autumn', 'cloud', 'mist', 'rain', 'storm', 'snow'] as Theme[])[cfg.sky]
+    period = ([globalPeriod, 'dawn', 'day', 'dusk', 'night'] as Period[])[cfg.period]
+    document.getElementById('ui')!.dataset.period = period
+    targets = climateTargets()
+  }
   let targets = climateTargets()
+  window.addEventListener('studio', () => {
+    climate()
+    prune()
+  })
   const channels = Object.keys(targets) as (keyof typeof targets)[]
   const view = { yaw: 0, pitch: 0.595, zoom: 1 }
   const look = v(0, 0.92, 0)
@@ -228,13 +285,34 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   let time = 0,
     prev = performance.now(),
     nextShadow = 0
+  let last = performance.now(),
+    anim = 0,
+    frames = 0,
+    sample = last
+  const stats = document.createElement('output')
+  stats.id = 'stats'
+  document.body.append(stats)
+  for (const event of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'visibilitychange', 'studio'])
+    window.addEventListener(event, () => (last = performance.now()), { passive: true })
+  renderer.info.autoReset = false
   function frame(now: number) {
-    const dt = Math.max(0, Math.min(0.08, (now - prev) / 1000))
-    prev = now
     if (document.hidden) return
+    const fps =
+      other !== active || now - last < 1500 || studio.pace === 1
+        ? 60
+        : studio.pace === 2
+          ? 8
+          : now - last > 15000
+            ? 15
+            : 30
+    if (now - prev < 1000 / fps - 1) return
+    renderer.info.reset()
+    if (!studio.animate) anim += Math.min(0.16, (now - prev) / 1000)
+    const dt = Math.max(0, Math.min(0.16, (now - prev) / 1000))
+    prev = now
     time += dt
     const { snow, evening } = sunMix
-    sunMix.time.value = time
+    sunMix.time.value = anim
     snow.value = T.MathUtils.damp(snow.value, Number(theme === 'snow'), 3.5, dt)
     evening.value = T.MathUtils.damp(evening.value, Number(period === 'dusk'), 3.5, dt)
     const s = snow.value,
@@ -261,29 +339,46 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     sun.position.y -= 4 * d
     bounce.intensity *= 1 - 0.85 * n
     const pitch = view.pitch - 0.595 + basePitch,
-      yaw = view.yaw
+      yaw = view.yaw + (studio.orbit ? 0.26 * Math.sin(anim * 0.09) : 0)
     const extra = Math.max(0, pitch - basePitch)
     baseZoom = 1 - extra * 0.824
     camera.position
       .copy(look)
       .add(
-        direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(
-          44,
-        ),
+        direction
+          .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+          .multiplyScalar(44),
       )
     camera.lookAt(look)
     camera.zoom = T.MathUtils.damp(camera.zoom, view.zoom * baseZoom, 9, dt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    sail(time, dt, s, yaw)
+    sail(anim, dt, s, yaw)
     active.people.update(time, dt)
     if (other !== active) other.people.update(time, dt)
-    atmosphere(time)
+    atmosphere(anim)
     if (time >= nextShadow) {
       renderer.shadowMap.needsUpdate = true
       nextShadow = time + profiles[quality].interval
     }
     render(scene, quality, (goal === 1 ? other : active).people.tossed)
+    frames++
+    if (now - sample >= 1000) {
+      if (studio.stats)
+        stats.textContent =
+          Math.round((frames * 1000) / (now - sample)) +
+          ' FPS · ' +
+          renderer.info.render.calls +
+          ' 次绘制 · ' +
+          renderer.info.memory.geometries +
+          ' 几何体 · ' +
+          renderer.info.memory.textures +
+          ' 纹理 · ' +
+          cache.size +
+          ' 岛'
+      frames = 0
+      sample = now
+    }
   }
   renderer.setAnimationLoop(frame)
   return {
@@ -300,6 +395,32 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     },
     slide,
     boatAt,
+    buildingAt(x: number, y: number): Area | undefined {
+      const unit = (innerHeight * camera.zoom) / (camera.top - camera.bottom)
+      for (const [i, [u, z, h]] of [
+        [-3.35, -2.62, 1.8],
+        [2.1, -3.18, 1.1],
+        [4.72, 0.42, 1],
+        [-4.06, 1.54, 0.1],
+        [0.26, 7, 0.15],
+      ].entries()) {
+        const p = v(u, ground(u, z, active.layout) + h, z).project(camera)
+        if (
+          Math.hypot((((p.x + 1) * innerWidth) / 2 - x) / unit, (((1 - p.y) * innerHeight) / 2 - y) / unit) <
+          (i === 4 ? 0.75 : 1.28)
+        )
+          return (['mill', 'bakery', 'bakery', 'field', 'dock'] as Area[])[i]
+      }
+    },
+    pinAt(x: number, y: number): [number, number] | undefined {
+      raycaster.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
+      const ray = raycaster.ray
+      let point = ray.at((1 - ray.origin.y) / ray.direction.y, new T.Vector3())
+      for (let i = 0; i < 6; i++)
+        point = ray.at((ground(point.x, point.z, active.layout) - ray.origin.y) / ray.direction.y, point)
+      if (Math.hypot(point.x / 8.52, point.z / 5.85) < 0.83 && !this.buildingAt(x, y))
+        return [point.x, point.z]
+    },
     cancelSlide() {
       if (held) {
         origin = progress
@@ -312,6 +433,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     setQuality(value: Quality) {
       if (value === quality) return
       quality = value
+      prune()
       const size = profiles[value].shadows
       sun.shadow.mapSize.set(size, size)
       sun.shadow.map!.setSize(size, size)
@@ -319,9 +441,9 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
       resize()
     },
     setTheme(t: Theme, p: Period) {
-      period = p
-      theme = t
-      targets = climateTargets()
+      globalPeriod = p
+      globalTheme = t
+      climate()
     },
   }
 }

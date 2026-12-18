@@ -1,14 +1,24 @@
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { build } from 'vite'
+import { rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { zipSync } from 'fflate'
 import { relative } from 'node:path'
 
 const read = (file) => readFileSync(file, 'utf8')
-const credits = ['three/LICENSE', 'lucide/LICENSE', 'simple-icons/LICENSE.md', 'simple-icons/DISCLAIMER.md']
+const credits = [
+  'fflate/LICENSE',
+  'pinyin-pro/LICENSE',
+  'three/LICENSE',
+  'lucide/LICENSE',
+  'simple-icons/LICENSE.md',
+  'simple-icons/DISCLAIMER.md',
+]
   .map((file) => file + '\n' + read('node_modules/' + file))
   .concat('bilalgursen/liquid-glass\n' + read('src/vendor/liquid-glass/LICENSE'))
   .join('\n\n')
 writeFileSync('dist/THIRD_PARTY.txt', credits)
-const offline = read('dist/index.html')
+process.env.ISLET_INLINE = '1'
+await build()
+const offline = read('output/inline/index.html')
   .replace(
     '<link rel="icon" type="image/svg+xml" href="./mill.svg">',
     () =>
@@ -19,11 +29,13 @@ const offline = read('dist/index.html')
   .replace(
     /<script [^>]*src="\.\/(assets\/[^"]+\.js)"[^>]*><\/script>/,
     (_, path) =>
-      '<script type="module">' + read('dist/' + path).replace(/<\/script/gi, '<\\/script') + '</script>',
+      '<script type="module">' +
+      read('output/inline/' + path).replace(/<\/script/gi, '<\\/script') +
+      '</script>',
   )
   .replace(
     /<link rel="stylesheet" [^>]*href="\.\/(assets\/[^"]+\.css)"[^>]*>/,
-    (_, path) => '<style>' + read('dist/' + path) + '</style>',
+    (_, path) => '<style>' + read('output/inline/' + path) + '</style>',
   )
 if (/(?:src|href)="\.\/assets\//.test(offline)) throw new Error('Unexpected non-inline resources')
 const files = {}
@@ -34,7 +46,6 @@ for (const path of readdirSync('dist', { recursive: true, withFileTypes: true })
 }
 mkdirSync('output', { recursive: true })
 writeFileSync('output/islet-newtab.zip', zipSync(files))
-writeFileSync(
-  'output/微观导航主页.html',
-  offline + '\n<!--\n' + credits.replaceAll('--', '- -') + '\n-->',
-)
+writeFileSync('output/微观导航主页.html', offline + '\n<!--\n' + credits.replaceAll('--', '- -') + '\n-->')
+
+rmSync('output/inline', { recursive: true, force: true })
