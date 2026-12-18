@@ -1,6 +1,6 @@
 import { skyIds } from './skies'
 import { bindTabs, enhancePanel } from './widget-host'
-import { studio, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
+import { studio, performanceOptions, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
 import { mergePeople, allPeople, download, writeAll } from './storage'
 import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
 import { lastIsland, islands } from './islands'
@@ -13,22 +13,32 @@ const engines = {
   搜狗: 'https://www.sogou.com/web?query=',
   '360搜索': 'https://www.so.com/s?q=',
 }
-const items = [
-  ['#clock time', '时间'],
-  ['#date', '日期'],
-  ['.choose', '天气与时段'],
-  ['#sound', '音效按钮'],
-  ['#hide', '隐藏界面按钮'],
-  ['#labels', '头顶昵称'],
-  ['#find', '搜索按钮'],
-  ['#suggestions', '搜索建议'],
-  ['#atlas', '切换小岛'],
-  ['#manage', '管理村民'],
-  ['#add', '新增村民'],
-  ['#tip', '网站悬停提示'],
-  ['#arrival', '抵达提示'],
-  ['#nextBoat', '小船提示'],
-] as const
+const visibility = {
+  general: [['#suggestions', '搜索建议']],
+  display: [
+    ['#clock time', '时间'],
+    ['#date', '日期'],
+    ['#labels', '头顶昵称'],
+  ],
+  buttons: [
+    ['.choose', '天气与时段'],
+    ['#sound', '音效按钮'],
+    ['#hide', '隐藏界面按钮'],
+    ['#find', '搜索按钮'],
+    ['#atlas', '切换小岛'],
+    ['#manage', '管理村民'],
+    ['#add', '新增村民'],
+  ],
+  tips: [
+    ['#tip', '网站悬停提示'],
+    ['#arrival', '抵达提示'],
+    ['#nextBoat', '小船提示'],
+  ],
+} as const
+const items = Object.values(visibility).flat()
+function switches(group: keyof typeof visibility) {
+  return `<div class="visibility">${visibility[group].map(([id, text]) => `<label class="switch">${text}<input type="checkbox" value="${id}"></label>`).join('')}</div>`
+}
 const key = 'islet.preferences'
 const defaultTitle = '微观导航主页'
 type Engine = keyof typeof engines
@@ -136,18 +146,22 @@ export function preferences(
       const previous = prefs.enabled
       prefs = read()
       apply()
-      if (document.querySelector('#modal[open] #preferences')) {
-        const tab = document.querySelector('#preferences [aria-selected=true]')?.id
-        show()
-        if (tab) document.getElementById(tab)?.click()
-      }
+      refreshPreferences()
       if (previous.join() !== prefs.enabled.join()) refreshIslands()
     }
   })
   window.addEventListener('studio-sync', () => {
     const form = document.querySelector<HTMLElement>('#modal[open] #studio')
     if (form) studioPanel(form, current(), view)
+    refreshPreferences()
   })
+  function refreshPreferences() {
+    const tab = document.querySelector('#modal[open] #preferences [role=tab][aria-selected=true]')
+    if (tab) {
+      show()
+      document.getElementById(tab.id)?.click()
+    }
+  }
   document.querySelector<HTMLButtonElement>('#customize')!.onclick = () => {
     dialog(
       '定制',
@@ -160,7 +174,7 @@ export function preferences(
       '首页设置',
       `<form id="preferences">
    <div class="pref-tabs" role="tablist" aria-label="首页设置">
-    ${['常规', '小岛', '显示', '数据'].map((name, i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
+    ${['常规', '小岛', '显示', '按钮', '提示', '性能', '数据'].map((name, i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
    </div>
    <div class="fields" role="tabpanel" id="panel0" aria-labelledby="tab0">
     <label>网站标题<input id="pageTitle" type="text" maxlength="64" placeholder="${defaultTitle}" autocomplete="off"></label>
@@ -170,11 +184,7 @@ export function preferences(
       .map((n) => '<option>' + n + '</option>')
       .join('')}</select></span></label>
     </div>
-    <label>画质<span class="select-shell"><select id="quality">
-      <option value="high">高清 · 完整光影与抗锯齿</option>
-      <option value="balanced">均衡 · 兼顾细节与帧率</option>
-      <option value="smooth">流畅 · 优先提高帧率</option>
-    </select></span></label>
+    ${switches('general')}
    </div>
    <div class="fields" role="tabpanel" id="panel1" aria-labelledby="tab1" hidden>
     <fieldset><legend>我的小岛</legend>
@@ -196,10 +206,24 @@ export function preferences(
       </div>
     </fieldset>
     <fieldset><legend>页面显示</legend>
-     <div class="visibility">${items.map(([id, text]) => `<label class="switch">${text}<input type="checkbox" value="${id}"></label>`).join('')}</div>
+     ${switches('display')}
     </fieldset>
    </div>
-   <div role="tabpanel" id="panel3" aria-labelledby="tab3" hidden>
+   <div class="fields" role="tabpanel" id="panel3" aria-labelledby="tab3" hidden>
+    <fieldset><legend>首页按钮</legend>${switches('buttons')}</fieldset>
+   </div>
+   <div class="fields" role="tabpanel" id="panel4" aria-labelledby="tab4" hidden>
+    <fieldset><legend>场景提示</legend>${switches('tips')}</fieldset>
+   </div>
+   <div class="fields" role="tabpanel" id="panel5" aria-labelledby="tab5" hidden>
+    <label>画质<span class="select-shell"><select id="quality">
+      <option value="high">高清 · 完整光影与抗锯齿</option>
+      <option value="balanced">均衡 · 兼顾细节与帧率</option>
+      <option value="smooth">流畅 · 优先提高帧率</option>
+    </select></span></label>
+    <div class="pref-pair" id="performanceOptions"></div>
+   </div>
+   <div class="backup" role="tabpanel" id="panel6" aria-labelledby="tab6" hidden>
     <p>备份首页设置、天气和所有小岛的村民与网址。覆盖前自动下载旧备份。合并仅添加不重复的网址。<label class="switch">仅合并书签<input id="merge" type="checkbox" name="merge"></label></p>
     <div class="actions"><button type="button" class="secondary" id="backup">导出 JSON</button><button type="button" class="primary" id="upload">导入 JSON</button></div>
     <input hidden type="file" accept=".json,application/json" id="file">
@@ -227,6 +251,7 @@ export function preferences(
     }
     fill(prefs)
     const status = form.querySelector<HTMLElement>('[role=status]')!
+    performanceOptions(form.querySelector<HTMLElement>('#performanceOptions')!, status)
     bindTabs(form)
     form.onsubmit = (e) => e.preventDefault()
     form.querySelector<HTMLButtonElement>('#resetPrefs')!.onclick = () => {
@@ -234,11 +259,14 @@ export function preferences(
       resetStudio()
       choices.forEach((c, i) => (c.previousSibling!.textContent = i + 1 + ' · ' + islands[i].name))
       fill(defaults())
+      form
+        .querySelectorAll<HTMLSelectElement>('#performanceOptions select')
+        .forEach((s) => (s.selectedIndex = 0))
       save()
     }
     title.oninput = save
     form.onchange = (e) => {
-      if ((e.target as Element).closest('#panel3')) return
+      if ((e.target as Element).closest('.backup, #performanceOptions')) return
       if (
         e.target instanceof HTMLSelectElement ||
         (e.target instanceof HTMLInputElement && ['radio', 'checkbox'].includes(e.target.type))

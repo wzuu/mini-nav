@@ -21,8 +21,11 @@ export function enhancePanel(panel: HTMLElement) {
 
 export function bindTabs(panel: HTMLElement) {
   const tabs = Array.from(panel.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+  const list = panel.querySelector<HTMLElement>('.pref-tabs')!
+  list.style.setProperty('--tab-count', String(tabs.length))
   tabs.forEach((tab, i) => {
     tab.onclick = () => {
+      list.style.setProperty('--tab', String(i))
       tabs.forEach((t, j) => {
         t.tabIndex = i === j ? 0 : -1
         t.setAttribute('aria-selected', String(i === j))

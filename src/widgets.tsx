@@ -220,16 +220,9 @@ export function mountWidgets(panel: HTMLElement) {
       />
     ))
   }
-  const actions = panel.querySelector<HTMLElement>('#studioOptions > .line')
+  const actions = panel.querySelector<HTMLElement>('[data-actions=layout]')
   if (actions) {
-    const [save, reset, share, upload, reading, scenery] = actions.querySelectorAll('button')
-    const pair = (first: HTMLButtonElement, second: HTMLButtonElement, label: string) => (
-      <GlassButtonGroup aria-label={label} material="tinted" className="bg-cyan-100 text-cyan-950">
-        <GlassButtonGroupItem onClick={() => first.click()}>{first.textContent}</GlassButtonGroupItem>
-        <GlassButtonGroupSeparator />
-        <GlassButtonGroupItem onClick={() => second.click()}>{second.textContent}</GlassButtonGroupItem>
-      </GlassButtonGroup>
-    )
+    const [save, reset] = actions.querySelectorAll('button')
     replace(actions, 'actions', () => (
       <>
         <GlassActionButton
@@ -242,11 +235,26 @@ export function mountWidgets(panel: HTMLElement) {
         >
           保存当前视角
         </GlassActionButton>
-        {pair(share, upload, '主题文件')}
-        {pair(reading, scenery, '主题预设')}
         <button type="button" className="reset-island" onClick={() => reset.click()}>
           重置本岛
         </button>
+      </>
+    ))
+  }
+  const theme = panel.querySelector<HTMLElement>('[data-actions=theme]')
+  if (theme) {
+    const [share, upload, reading, scenery] = theme.querySelectorAll('button')
+    const pair = (first: HTMLButtonElement, second: HTMLButtonElement, label: string) => (
+      <GlassButtonGroup aria-label={label} material="tinted" className="bg-cyan-100 text-cyan-950">
+        <GlassButtonGroupItem onClick={() => first.click()}>{first.textContent}</GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem onClick={() => second.click()}>{second.textContent}</GlassButtonGroupItem>
+      </GlassButtonGroup>
+    )
+    replace(theme, 'actions', () => (
+      <>
+        {pair(share, upload, '主题文件')}
+        {pair(reading, scenery, '主题预设')}
       </>
     ))
   }

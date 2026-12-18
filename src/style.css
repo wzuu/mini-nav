@@ -513,11 +513,11 @@ h2 {
   min-height: 42px;
   font-weight: 600;
 }
-#panel3 .actions {
+#preferences .backup .actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#panel3 .actions button {
+#preferences .backup .actions button {
   width: 100%;
   min-width: 0;
   max-width: none;
@@ -1207,4 +1207,4 @@ legend {
   color: #536f79;
 }
 #preferences footer button { font-size: 13px; color: #126575; }
-#panel3 p { font-size: 14px; line-height: 1.7; }
+#preferences .backup p { font-size: 14px; line-height: 1.7; }

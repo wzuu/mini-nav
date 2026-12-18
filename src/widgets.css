@@ -66,10 +66,17 @@
 #modal:has(.kit-tabs) {
   width: min(468px, calc(100vw - 24px));
 }
-@media (max-width: 420px) {
-  #panel0:has(.kit) .pref-pair {
-    grid-template-columns: 1fr;
-  }
+/* Keep the glass canvases' glow inside the dialog gutters. */
+#studio:has(.kit) {
+  margin-inline: -14px;
+  padding-inline: 14px;
+  overflow-x: clip;
+}
+@media (max-height: 600px) {
+  #modal:has(#studio) { padding-block: 10px; }
+  #studio .pref-pair { row-gap: 8px; }
+  #studio :is(.kit-tabs, .pref-tabs) { margin-bottom: 8px; }
+  #studio :is(.kit-actions, footer) { margin-top: 8px; }
 }
 
 .resident-actions [data-button-group] {
@@ -248,4 +255,10 @@
 [data-ui-style=liquid] #resident .fields input[type=text]:focus {
   outline: 2px solid #168c8099;
   outline-offset: 1px;
+}
+@media (max-width: 440px) {
+  .kit-tabs button {
+    font-size: 12px;
+    padding-inline: 0;
+  }
 }

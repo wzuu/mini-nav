@@ -124,6 +124,42 @@ export function resetStudio() {
     localStorage.setItem(studioKey, JSON.stringify(studio))
   } catch {}
 }
+function saveStudio(status: HTMLElement) {
+  try {
+    parseStudio(studio)
+    localStorage.setItem(studioKey, JSON.stringify(studio))
+    status.textContent = '已自动保存'
+  } catch {
+    status.textContent = '保存失败'
+  }
+  apply()
+}
+function select(
+  status: HTMLElement,
+  grid: HTMLElement,
+  label: string,
+  items: readonly string[],
+  n: number,
+  set: (i: number) => void,
+) {
+  const l = document.createElement('label'),
+    s = document.createElement('select')
+  s.setAttribute('aria-label', label)
+  l.textContent = label
+  items.forEach((x) => s.add(new Option(x)))
+  s.selectedIndex = n
+  s.onchange = () => {
+    set(s.selectedIndex)
+    saveStudio(status)
+  }
+  l.append(s)
+  grid.append(l)
+}
+export function performanceOptions(grid: HTMLElement, status: HTMLElement) {
+  for (const k of ['pace', 'stats'] as const)
+    select(status, grid, fields[k][0], fields[k][1], studio[k], (i) => (studio[k] = i))
+}
+
 export function studioPanel(
   form: HTMLElement,
   current: number,
@@ -133,10 +169,12 @@ export function studioPanel(
     status = form.querySelector<HTMLElement>('footer span')!
   const selected = host.querySelector('[role=tab][aria-selected=true]')?.id
   const sections = [
-    ['本岛布局', []],
-    ['时钟导航', ['clock', 'font', 'hours', 'bar', 'always']],
-    ['界面显示', ['label', 'opacity', 'stats']],
-    ['环境动画', ['audio', 'pace', 'animate', 'orbit', 'animals']],
+    ['布局', []],
+    ['景色', []],
+    ['时钟', ['clock', 'font', 'hours']],
+    ['界面', ['bar', 'always', 'label', 'opacity']],
+    ['动效', ['animate', 'orbit', 'animals', 'audio']],
+    ['主题', []],
   ] as const
   host.innerHTML = `<div class="pref-tabs" role="tablist" aria-label="定制">
     ${sections.map(([name], i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}">${name}</button>`).join('')}
@@ -155,36 +193,8 @@ export function studioPanel(
   bindTabs(host)
   host.querySelector<HTMLButtonElement>('#' + (selected || 'tab0'))!.click()
   const group = panels[0].grid
-  function save() {
-    try {
-      parseStudio(studio)
-      localStorage.setItem(studioKey, JSON.stringify(studio))
-      status.textContent = '已自动保存'
-    } catch {
-      status.textContent = '保存失败'
-    }
-    apply()
-  }
-  function select(
-    grid: HTMLElement,
-    label: string,
-    items: readonly string[],
-    n: number,
-    set: (i: number) => void,
-  ) {
-    const l = document.createElement('label'),
-      s = document.createElement('select')
-    s.setAttribute('aria-label', label)
-    l.textContent = label
-    items.forEach((x) => s.add(new Option(x)))
-    s.selectedIndex = n
-    s.onchange = () => {
-      set(s.selectedIndex)
-      save()
-    }
-    l.append(s)
-    grid.append(l)
-  }
+  const scenery = panels[1].grid
+  const save = () => saveStudio(status)
   const a = studio.layouts[current]
   const name = document.createElement('input')
   name.value = a.name
@@ -209,9 +219,9 @@ export function studioPanel(
   const water = document.createElement('label')
   water.textContent = '海水颜色'
   water.append(color)
-  group.append(water)
-  select(group, '本岛天气', skies, a.sky, (i) => (a.sky = i))
-  select(group, '锁定时段', periods, a.period, (i) => (a.period = i))
+  scenery.append(water)
+  select(status, scenery, '本岛天气', skies, a.sky, (i) => (a.sky = i))
+  select(status, scenery, '锁定时段', periods, a.period, (i) => (a.period = i))
   for (const k of ['axis', 'road'] as const) {
     const input = document.createElement('input'),
       l = document.createElement('label')
@@ -231,32 +241,38 @@ export function studioPanel(
   }
   sections.forEach(([, keys], index) => {
     for (const k of keys)
-      select(panels[index].grid, fields[k][0], fields[k][1], studio[k], (i) => (studio[k] = i))
+      select(status, panels[index].grid, fields[k][0], fields[k][1], studio[k], (i) => (studio[k] = i))
   })
-  const actions = document.createElement('div')
-  actions.className = 'line'
-  host.append(actions)
-  function button(title: string, fn: () => void) {
+  function actionRow(panel: HTMLElement, name: string) {
+    const row = document.createElement('div')
+    row.className = 'line'
+    row.dataset.actions = name
+    panel.append(row)
+    return row
+  }
+  const layout = actionRow(panels[0].panel, 'layout')
+  const theme = actionRow(panels[5].panel, 'theme')
+  function button(actions: HTMLElement, title: string, fn: () => void) {
     const b = document.createElement('button')
     b.textContent = title
     b.type = 'button'
     b.onclick = fn
     actions.append(b)
   }
-  button('保存当前视角', () => {
+  button(layout, '保存当前视角', () => {
     Object.assign(a, view())
     save()
     status.textContent = '已设为本岛默认视角'
   })
-  button('重置本岛', () => {
+  button(layout, '重置本岛', () => {
     studio.layouts[current] = defaults().layouts[current]
     save()
     location.reload()
   })
-  button('分享主题', () =>
+  button(theme, '分享主题', () =>
     download({ format: 'islet-style-1', studio: { ...studio, audio: 0 } }, 'islet-style'),
   )
-  button('导入主题', () => {
+  button(theme, '导入主题', () => {
     const f = document.createElement('input')
     f.type = 'file'
     f.accept = '.json'
@@ -278,12 +294,12 @@ export function studioPanel(
     }
     f.click()
   })
-  button('阅读预设', () => {
+  button(theme, '阅读预设', () => {
     Object.assign(studio, { always: 1, bar: 1, font: 1, pace: 2, animals: 1, animate: 1, label: 1 })
     save()
     studioPanel(form, current, view)
   })
-  button('景观预设', () => {
+  button(theme, '景观预设', () => {
     Object.assign(studio, { always: 0, bar: 0, font: 0, pace: 0, animals: 2, animate: 0, orbit: 1 })
     save()
     studioPanel(form, current, view)

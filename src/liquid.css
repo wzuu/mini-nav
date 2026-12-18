@@ -184,7 +184,7 @@
   position: absolute;
   z-index: -1;
   inset: 4px auto 4px 4px;
-  width: calc((100% - 17px) / 4);
+  width: calc((100% - 5px) / var(--tab-count) - 3px);
   border-radius: 11px;
   background: var(--control-face);
   backdrop-filter: blur(8px) saturate(160%);
@@ -192,9 +192,6 @@
   transform: translateX(calc(var(--tab,0) * (100% + 3px)));
   transition: transform .36s var(--spring);
 }
-.pref-tabs:has(#tab1[aria-selected=true]) { --tab: 1; }
-.pref-tabs:has(#tab2[aria-selected=true]) { --tab: 2; }
-.pref-tabs:has(#tab3[aria-selected=true]) { --tab: 3; }
 [data-ui-style=liquid] .pref-tabs [aria-selected=true] {
   background: transparent;
   box-shadow: none;
