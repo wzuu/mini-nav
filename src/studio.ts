@@ -128,7 +128,7 @@ export function studioPanel(
   current: number,
   view: () => { yaw: number; pitch: number; zoom: number },
 ) {
-  const host = form.querySelector<HTMLElement>('#panel4')!,
+  const host = form.querySelector<HTMLElement>('#studioOptions')!,
     status = form.querySelector<HTMLElement>('footer span')!
   const group = document.createElement('div')
   group.className = 'pref-pair'
@@ -167,8 +167,6 @@ export function studioPanel(
     a.name = name.value.replace(/[<>&]/g, '').trim() || originals[current]
     name.value = a.name
     save()
-    form.querySelectorAll('[name=island]')[current].previousSibling!.textContent =
-      current + 1 + ' · ' + a.name
   }
   const l = document.createElement('label')
   l.textContent = '当前小岛名称'

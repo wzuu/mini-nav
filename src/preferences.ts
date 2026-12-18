@@ -142,15 +142,19 @@ export function preferences(
     }
   })
   window.addEventListener('studio-sync', () => {
-    const form = document.querySelector<HTMLElement>('#modal[open] #preferences')
+    const form = document.querySelector<HTMLElement>('#modal[open] #studio')
     if (form) studioPanel(form, current(), view)
   })
+  document.querySelector<HTMLButtonElement>('#customize')!.onclick = () => {
+    dialog('定制', '<section id="studio"><div id="studioOptions"></div><footer><span role="status">修改后自动保存</span></footer></section>')
+    studioPanel(document.querySelector<HTMLElement>('#studio')!, current(), view)
+  }
   function show() {
     dialog(
       '首页设置',
       `<form id="preferences">
    <div class="pref-tabs" role="tablist" aria-label="首页设置">
-    ${['常规', '小岛', '显示', '数据', '定制'].map((name, i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
+    ${['常规', '小岛', '显示', '数据'].map((name, i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}
    </div>
    <div class="fields" role="tabpanel" id="panel0" aria-labelledby="tab0">
     <label>网站标题<input id="pageTitle" type="text" maxlength="64" placeholder="${defaultTitle}" autocomplete="off"></label>
@@ -194,7 +198,7 @@ export function preferences(
     <div class="actions"><button type="button" class="secondary" id="backup">导出 JSON</button><button type="button" class="primary" id="upload">导入 JSON</button></div>
     <input hidden type="file" accept=".json,application/json" id="file">
    </div>
-   <div role="tabpanel" id="panel4" aria-labelledby="tab4" hidden></div><footer><span role="status">修改后自动保存</span><button id="resetPrefs" type="button">恢复默认设置</button></footer>
+   <footer><span role="status">修改后自动保存</span><button id="resetPrefs" type="button">恢复默认设置</button></footer>
   </form>`,
     )
     const form = document.querySelector<HTMLFormElement>('#preferences')!
@@ -216,7 +220,6 @@ export function preferences(
       checks.forEach((c) => (c.checked = !p.hidden.includes(c.value)))
     }
     fill(prefs)
-    studioPanel(form, current(), view)
     const status = form.querySelector<HTMLElement>('[role=status]')!
     const tabs = Array.from(form.querySelectorAll<HTMLButtonElement>('[role=tab]'))
     tabs.forEach((tab, i) => {
@@ -239,14 +242,13 @@ export function preferences(
     form.querySelector<HTMLButtonElement>('#resetPrefs')!.onclick = () => {
       if (!confirm('恢复默认首页设置？各岛村民将保留。')) return
       resetStudio()
-      studioPanel(form, current(), view)
       choices.forEach((c, i) => (c.previousSibling!.textContent = i + 1 + ' · ' + islands[i].name))
       fill(defaults())
       save()
     }
     title.oninput = save
     form.onchange = (e) => {
-      if ((e.target as Element).closest('#panel3,#panel4')) return
+      if ((e.target as Element).closest('#panel3')) return
       if (
         e.target instanceof HTMLSelectElement ||
         (e.target instanceof HTMLInputElement && ['radio', 'checkbox'].includes(e.target.type))

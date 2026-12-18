@@ -49,7 +49,7 @@
   --face: #0b2c4766;
   --ink-glass: #f5ffff;
 }
-[data-ui-style=liquid] :is(#controls,#theme,#sound,#hide,#settings,#searchbar) {
+[data-ui-style=liquid] :is(#controls,#theme,#sound,#hide,#settings,#customize,#searchbar) {
   color: var(--ink-glass);
   background: linear-gradient(158deg,#fff4,transparent 40%,#fff1 80%,#fff3), var(--face);
   border: 1px solid #ffffff80;
@@ -65,14 +65,14 @@
   box-shadow: var(--rim);
 }
 [data-ui-style=liquid] #controls i { background: currentColor; opacity: .24; }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings):hover {
+[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize):hover {
   box-shadow: var(--rim), var(--float), inset 0 0 12px #ffffff80;
 }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings):active { transform: none; }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings) > svg {
+[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize):active { transform: none; }
+[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize) > svg {
   transition: scale .32s var(--spring), transform .18s;
 }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings):active > svg { scale: .82; }
+[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize):active > svg { scale: .82; }
 [data-ui-style=liquid] button { transition: transform .32s var(--spring), box-shadow .2s, background-color .2s; }
 [data-ui-style=liquid] #controls > button:hover {
   background: #ffffff54;
@@ -226,7 +226,7 @@
 [data-ui-style=liquid] #ui[data-period=night] #theme .sky { color: #fff6ce; }
 
 /* Keep text, form controls and focus targets in the DOM above the optical layer. */
-[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#hide,#settings,#searchbar,#arrival,#nextBoat,#tip)[data-lens] {
+[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#hide,#settings,#customize,#searchbar,#arrival,#nextBoat,#tip)[data-lens] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -248,7 +248,7 @@
 [data-ui-style=liquid] #ui :is(#arrival,#nextBoat,#tip)[data-lens] {
   box-shadow: 0 14px 48px #102e4540;
 }
-[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#hide,#settings,#searchbar)[data-lens] {
+[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#hide,#settings,#customize,#searchbar)[data-lens] {
   transform: none;
 }
 

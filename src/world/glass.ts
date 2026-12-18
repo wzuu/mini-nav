@@ -18,6 +18,7 @@ const ids = [
   'sound',
   'hide',
   'settings',
+  'customize',
   'arrival',
   'nextBoat',
   'tip',

@@ -523,6 +523,7 @@ h2 {
   min-height: 46px;
   padding: 0 6px;
 }
+#restore { padding-inline: 16px; }
 .subtle {
   color: #59777e;
 }
@@ -1089,6 +1090,7 @@ legend {
 .suppressed {
   display: none !important;
 }
+#customize,
 #settings {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom), 3.2vh);
@@ -1099,6 +1101,12 @@ legend {
   height: 43px;
   box-shadow: 0 4px 14px #123c5321;
 }
+#customize { right: calc(var(--edge) + 53px); }
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  #customize { display: none; }
+}
+#modal:has(#studio) { width: min(680px, calc(100vw - 48px)); }
+#customize:hover,
 #settings:hover {
   background: #fff;
 }
@@ -1188,6 +1196,7 @@ legend {
   font-weight: 600;
   box-shadow: 0 1px 5px #17394b20;
 }
+#studio footer,
 #preferences footer {
   display: flex;
   justify-content: space-between;

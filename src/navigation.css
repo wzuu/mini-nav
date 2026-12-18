@@ -144,14 +144,14 @@ summary {
   color: #187785;
   padding: 8px 0;
 }
-#panel4 label,
+#studioOptions label,
 #traits label {
   display: grid;
   gap: 4px;
   font-size: 13px;
   min-width: 0;
 }
-#panel4 :is(select, input),
+#studioOptions :is(select, input),
 #traits :is(select, input) {
   max-width: 100%;
   width: 100%;
@@ -234,13 +234,13 @@ summary {
     font-size: 12px;
   }
 }
-#panel4 details canvas {
+#studioOptions details canvas {
   display: block;
   width: 100%;
   border-radius: 14px;
   cursor: crosshair;
 }
-#panel4 details {
+#studioOptions details {
   margin-bottom: 14px;
 }
 #labels .website {

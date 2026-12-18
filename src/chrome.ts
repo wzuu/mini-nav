@@ -12,6 +12,7 @@ import {
 import {
   createElement,
   Settings,
+  Palette,
   Map as MapIcon,
   Wheat,
   Flower2,
@@ -151,6 +152,7 @@ export function createUI(options: {
       ${button('manage', '管理村民', UsersRound, 22)}
       ${button('add', '新增村民', Plus, 24)}
     </nav>
+    ${button('customize', '定制', Palette, 21)}
     ${button('settings', '首页设置', Settings, 21)}
     <form id="searchbar" hidden class="glass panel" role="search">
       ${svg(Search, 22)}<input name="query" aria-label="搜索或输入网址" placeholder="搜索或输入网址" type="text" autocomplete="off" spellcheck="false">
@@ -433,6 +435,7 @@ export function createUI(options: {
     )
   }
   function manage(filter?: Area) {
+    const returnToList = () => manage(filter)
     const id = options.current(),
       snapshot = options.data()
     dialog(
@@ -464,14 +467,14 @@ export function createUI(options: {
       edit.innerHTML = svg(Pencil, 17)
       edit.setAttribute('aria-label', '编辑 ' + p.name)
       edit.onclick = () => {
-        if (guard(id, snapshot)) form(p, manage)
+        if (guard(id, snapshot)) form(p, returnToList)
       }
       const del = document.createElement('button')
       del.className = 'icon delete'
       del.innerHTML = svg(Trash2, 17)
       del.setAttribute('aria-label', '删除 ' + p.name)
       del.onclick = () => {
-        if (guard(id, snapshot)) remove(p, manage)
+        if (guard(id, snapshot)) remove(p, returnToList)
       }
       row.append(link, area, edit, del)
       container.append(row)
@@ -488,10 +491,10 @@ export function createUI(options: {
           options.change([], 'reset')
           modal.close()
         },
-        manage,
+        returnToList,
       )
     el('#create').onclick = () => {
-      if (guard(id, snapshot)) form(undefined, manage, filter)
+      if (guard(id, snapshot)) form(undefined, returnToList, filter)
     }
   }
   function form(item?: Resident, back?: () => void, area: Area = 'field') {
