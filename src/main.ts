@@ -6,6 +6,7 @@ import { lastIsland } from './islands'
 import './style.css'
 import './liquid.css'
 import './navigation.css'
+import './widgets.css'
 import { adjacentIsland, enabledIslands, useNewTab } from './preferences'
 import { createWorld } from './world/scene'
 import { defaultPeople, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
@@ -18,6 +19,7 @@ const webgl = canvas.getContext('webgl2', {
   antialias: false,
   powerPreference: 'high-performance',
 })
+if (!webgl) document.documentElement.dataset.webgl = 'off'
 // If hardware acceleration is unavailable the bookmarks and search still work.
 const world = webgl
   ? createWorld(canvas, island)
@@ -488,11 +490,9 @@ function track(now: number) {
           span.onpointerleave = () => world.people.focus(hovering)
           span.onfocus = () => world.people.focus(p.id)
           span.onblur = () => world.people.focus(hovering)
-          if (studio.icons || p.icon || p.badge) {
-            const site = ui.website(p)
-            site.lastElementChild!.textContent = p.nickname || p.name
-            span.append(site)
-          } else span.textContent = p.nickname || p.name
+          const site = ui.website(p)
+          site.lastElementChild!.textContent = p.nickname || p.name
+          span.append(site)
           measure.observe(span)
           return span
         }),
@@ -560,6 +560,40 @@ requestAnimationFrame(track)
 
 requestAnimationFrame(() => {
   const loading = document.getElementById('loading')!
-  loading.classList.add('ready')
-  setTimeout(() => loading.remove(), 350)
+  const reveal = () => {
+    canvas.removeAttribute('data-glass-skip')
+    loading.remove()
+  }
+  const fallback = () => {
+    loading.classList.add('ready')
+    setTimeout(reveal, 450)
+  }
+  if (!webgl || matchMedia('(prefers-reduced-motion: reduce)').matches) return fallback()
+  const deadline = setTimeout(fallback, 2200)
+  import('./vendor/liquid-glass/glass-sweep')
+    .then(({ sweepPage }) => {
+      if (!loading.isConnected || loading.classList.contains('ready')) return
+      const mill = loading.querySelector('svg')!.getBoundingClientRect()
+      canvas.setAttribute('data-glass-skip', '')
+      const playing = sweepPage({
+        at: { x: mill.left + mill.width / 2, y: mill.top + mill.height / 2 },
+        from: 'center',
+        colors: ['#0b3fb8', '#0a6cff', '#5aa9ff', '#d6e9ff'],
+        work: Promise.resolve(),
+        change: () => {
+          clearTimeout(deadline)
+          reveal()
+          // The wave snapshots the new page synchronously, outside the regular WebGL frame.
+          if ('renderIsland' in world) world.renderIsland()
+        },
+      })
+      if (!playing) {
+        clearTimeout(deadline)
+        fallback()
+      }
+    })
+    .catch(() => {
+      clearTimeout(deadline)
+      fallback()
+    })
 })

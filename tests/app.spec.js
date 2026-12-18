@@ -104,6 +104,7 @@ test('offline islands', async ({ page: p }) => {
   )
   await p.goto(pathToFileURL(resolve('output/微观导航主页.html')).href)
   await expect(p.locator('#labels button')).toHaveCount(10)
+  await expect(p.locator('#loading')).toHaveCount(0)
   await p.screenshot({ path: 'test-results/home.png' })
   for (const i of [2, 3, 4, 5, 6, 1]) {
     await p.keyboard.press(String(i))
@@ -165,8 +166,9 @@ test('liquid UI and fixed positions', async ({ page: p }) => {
   await p.click('label:has([value=liquid]) span')
   await p.click('#close')
   await p.click('#customize')
+  await expect(p.getByRole('combobox', { name: '本岛天气' })).toBeVisible()
   await p.click('#studioOptions summary')
-  await p.locator('#studioOptions canvas').click({ position: { x: 130, y: 130 } })
+  await p.getByLabel('小岛平面布局图').click({ position: { x: 130, y: 130 } })
   await p.click('#close')
   await p.reload()
   await expect(p.locator('#labels button')).toHaveCount(10)
@@ -187,6 +189,7 @@ test('liquid UI and fixed positions', async ({ page: p }) => {
 test('settings, keyboard search and bulk actions', async ({ page: p }) => {
   await start(p)
   await p.click('#customize')
+  await p.getByRole('tab', { name: '本岛布局' }).press('ArrowRight')
   await p.getByLabel('搜索栏', { exact: true }).selectOption({ label: '常驻' })
   await p.click('#close')
   await p.locator('[name=query]').fill('github')
@@ -222,6 +225,11 @@ test('weather, taps and shortcut suppression', async ({ page: p }) => {
   )
   await p.goto('/')
   await p.click('#theme')
+  await expect(p.locator('[data-mode=autumn]')).toHaveText('晴朗')
+  await expect(p.locator('.modes:not(.periods) button')).toHaveCount(15)
+  await p.click('[data-mode=heavyRain]')
+  await expect(p.locator('#theme')).toHaveText('大雨')
+  await p.click('#theme')
   await p.click('[data-mode=snow]')
   await p.click('#theme')
   await p.click('[data-mode=night]')
@@ -235,4 +243,160 @@ test('weather, taps and shortcut suppression', async ({ page: p }) => {
   await p.keyboard.press('Escape')
   await p.locator('#labels button').first().click({ button: 'right', force: true })
   await expect(p.locator('#resident')).toBeVisible()
+})
+
+test('liquid form controls persist changes', async ({ page: p }) => {
+  await p.addInitScript(() =>
+    localStorage.setItem('islet.preferences', JSON.stringify({ uiStyle: 'liquid', quality: 'smooth' })),
+  )
+  test.setTimeout(90000)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.goto('/')
+  await expect(p.locator('#loading')).toHaveCount(0)
+  await p.click('#settings')
+  await p.getByRole('combobox', { name: '链接打开方式' }).click()
+  await p.getByRole('option', { name: '当前标签页' }).click()
+  await p.locator('.kit-tabs').getByText('小岛').click()
+  await p.locator('.kit-switch button').nth(1).click()
+  const prefs = await p.evaluate(() => JSON.parse(localStorage['islet.preferences']))
+  expect(prefs.newTab).toBe(false)
+  expect(prefs.enabled).toEqual([0, 1])
+  await p.click('#close')
+  await p.click('#customize')
+  await p.getByRole('button', { name: '保存当前视角' }).click()
+  await expect(p.locator('#studio footer')).toContainText('已设为本岛默认视角')
+  const tabs = p.locator('#studio .kit-tabs')
+  await tabs.getByText('环境动画').click()
+  await expect(p.getByRole('combobox', { name: '环境音' })).toBeVisible()
+  await tabs.getByText('界面显示').click()
+  await expect(p.getByRole('combobox', { name: '昵称字号' })).toBeVisible()
+  await tabs.getByText('时钟导航').click()
+  await p.locator('.kit-actions').getByText('阅读预设').click()
+  await expect(p.getByRole('combobox', { name: '搜索栏' })).toContainText('常驻')
+  await p.click('#close')
+})
+
+test('glass directory and bookmark import', async ({ page: p }) => {
+  test.setTimeout(90000)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.addInitScript(() =>
+    localStorage.setItem('islet.preferences', JSON.stringify({ uiStyle: 'liquid', quality: 'smooth' })),
+  )
+  await p.goto('/')
+  await p.click('#manage')
+  const group = p.locator('.resident-actions .kit-group')
+  await expect(group.locator('button').first()).toHaveAccessibleName('全岛名册与导入')
+  await group.getByRole('button', { name: '恢复默认' }).click()
+  await p.click('#cancel')
+  await group.getByRole('button', { name: '全岛名册与导入' }).click()
+  const scope = p.getByRole('combobox', { name: '筛选范围' })
+  await scope.click()
+  await p.getByRole('option', { name: '回收站' }).click()
+  await expect(p.getByRole('button', { name: '恢复', exact: true })).toBeVisible()
+  await expect(p.getByRole('combobox', { name: '目标小岛' })).toBeHidden()
+  await scope.click()
+  await p.getByRole('option', { name: '全部小岛' }).click()
+  await p.getByRole('button', { name: '导入书签' }).click()
+  await expect(p.locator('.kit-button').getByRole('button', { name: '选择书签文件' })).toBeVisible()
+  await p.setInputFiles('input[type=file]', {
+    name: 'sample.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from('<a href="https://example.net">测试导入</a>'),
+  })
+  p.on('dialog', (d) => d.accept())
+  await p.locator('.kit-button').getByRole('button', { name: '导入所选' }).click()
+  await expect(p.locator('#directory input')).toHaveCount(11)
+})
+
+test('city weather codes and saved island weather', async ({ page: p }) => {
+  await p.addInitScript(() =>
+    localStorage.setItem(
+      'islet.climate',
+      JSON.stringify({
+        sky: 'autumn',
+        period: 'day',
+        live: true,
+        clock: false,
+        updated: 0,
+        city: { name: '测试城市', latitude: 30, longitude: 120 },
+      }),
+    ),
+  )
+  await p.route('https://api.open-meteo.com/**', (route) =>
+    route.fulfill({ json: { current: { weather_code: 75 } } }),
+  )
+  await start(p)
+  await expect(p.locator('#theme')).toHaveText('大雪')
+  await p.click('#customize')
+  const weather = p.getByLabel('本岛天气')
+  await weather.selectOption({ label: '雨夹雪' })
+  await p.click('#close')
+  await p.reload()
+  await p.click('#customize')
+  await expect(weather).toHaveValue('雨夹雪')
+  await weather.selectOption({ label: '雷雨' })
+  expect(await p.evaluate(() => JSON.parse(localStorage['islet.studio']).layouts[0].sky)).toBe(5)
+})
+
+test('liquid resident controls and color pickers', async ({ page: p }) => {
+  test.setTimeout(90000)
+  await p.addInitScript(() =>
+    localStorage.setItem('islet.preferences', JSON.stringify({ uiStyle: 'liquid', quality: 'smooth' })),
+  )
+  await p.goto('/')
+  await p.click('#add')
+  const form = p.locator('#resident')
+  await form.getByRole('combobox', { name: '职业' }).click()
+  await p.getByRole('option').last().click()
+  await form.getByRole('button', { name: '随机外观' }).click()
+  await form.locator('summary').click()
+  await form.getByRole('combobox', { name: '活动方式' }).click()
+  await p.getByRole('option', { name: '固定位置' }).click()
+  await expect(form.locator('[name=mode]')).toHaveValue('fixed')
+  const colors = form.locator('input[type=color]')
+  await expect(colors).toHaveCount(4)
+  for (const input of await colors.all()) {
+    await expect(input).toHaveCSS('width', '28px')
+    await expect(input).toHaveCSS('height', '28px')
+  }
+  const zone = form.locator('.zones .kit-button button').last()
+  await zone.click()
+  await expect(zone).toHaveAttribute('aria-pressed', 'true')
+  await form.locator('[name=name]').fill('测试村民')
+  await form.locator('[name=url]').fill('https://example.org')
+  await form.getByRole('button', { name: '加入海岛' }).click()
+  await expect(p.locator('#modal')).not.toBeVisible()
+})
+
+test('search suggestions, classic colors and navigation defaults', async ({ page: p }) => {
+  await start(p)
+  const colors = await p.locator('#theme,#sound,#hide,#settings,#customize,#controls').evaluateAll(
+    nodes => nodes.map(node => {
+      const style = getComputedStyle(node)
+      return [style.backgroundColor, style.color].join('/')
+    }),
+  )
+  expect(new Set(colors).size).toBe(1)
+  await p.click('#find')
+  await expect(p.locator('#suggestions')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await p.click('#settings')
+  await expect(p.locator('#target')).toHaveValue('new')
+  await p.getByRole('tab', { name: '显示' }).click()
+  await p.getByLabel('搜索建议').uncheck()
+  await p.click('#close')
+  await p.reload()
+  await p.click('#find')
+  await p.fill('[name=query]', 'github')
+  await p.keyboard.press('ArrowDown')
+  await expect(p.locator('#suggestions')).toBeHidden()
+  await expect(p.locator('#suggestions .chosen')).toHaveCount(0)
+  await p.evaluate(() => { window.open = (url, target) => { window.opened = [url, target] } })
+  await p.keyboard.press('Enter')
+  expect(await p.evaluate(() => window.opened)).toEqual([expect.stringContaining('github'), '_blank'])
+  await p.click('#customize')
+  await expect(p.getByText('布置小岛')).toHaveCount(0)
+  await p.getByRole('tab', { name: '环境动画' }).click()
+  const row = async (name) => (await p.getByRole('combobox', { name, exact: true }).boundingBox()).y
+  expect(await row('环境动画')).toBe(await row('缓慢环绕'))
 })

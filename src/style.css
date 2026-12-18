@@ -9,6 +9,7 @@
   --accent: #187785;
   --text: #23465b;
   --border: 1px solid rgba(46, 102, 112, 0.14);
+  --toolbar-face: #fcfff8de;
   --glass: rgba(253, 254, 248, 0.85);
   --hover: rgba(255, 255, 255, 0.66);
   --edge: clamp(20px, 2.4vw, 48px);
@@ -299,7 +300,7 @@ dialog [data-hint]::after {
 #controls {
   width: max-content;
   white-space: nowrap;
-  background: #fcfff8de;
+  background: var(--toolbar-face);
   box-shadow:
     0 5px 24px #13436424,
     inset 0 1px 1px white;

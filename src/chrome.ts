@@ -1,3 +1,4 @@
+import { clearWidgets, enhancePanel } from './widget-host'
 import { studio } from './studio'
 import { tools } from './library'
 import { islands } from './islands'
@@ -13,6 +14,7 @@ import {
   createElement,
   Settings,
   Palette,
+  BookUser,
   Map as MapIcon,
   Wheat,
   Flower2,
@@ -378,6 +380,7 @@ export function createUI(options: {
   function dialog(title: string, html: string, back?: () => void) {
     clear()
     preview.stop()
+    clearWidgets()
     modal.innerHTML = `
       <header>${back ? button('back', '返回', ChevronLeft) : ''}<h2 id="modal-heading">${title}</h2>${button('close', '关闭', X)}</header>
       ${html}`
@@ -386,6 +389,7 @@ export function createUI(options: {
     if (!modal.open) modal.showModal()
   }
   modal.onclose = () => {
+    if (!modal.open) clearWidgets()
     preview.stop()
     idleSearch()
   }
@@ -408,6 +412,7 @@ export function createUI(options: {
     el('.prompt').textContent = caption
     el('#cancel').onclick = back
     el('#confirm').onclick = accept
+    enhancePanel(modal)
   }
   function guard(id: number, snapshot: Resident[]) {
     if (options.current() === id && JSON.stringify(snapshot) === JSON.stringify(readPeople(id))) return true
@@ -441,9 +446,12 @@ export function createUI(options: {
     dialog(
       islands[options.current()].name + ' · ' + (filter ? areasHere()[filter] : '村民'),
       `
-      <button id="library" class="secondary">全岛名册与导入</button><label class="switch">显示头顶昵称<input type="checkbox" id="showNames"></label><div id="list"></div>
-      <div class="actions">
-        <button id="restore" class="subtle">${svg(RotateCcw, 16)}恢复默认</button>
+      <label class="switch">显示头顶昵称<input type="checkbox" id="showNames"></label><div id="list"></div>
+      <div class="actions resident-actions">
+        <div role="group" aria-label="村民管理" data-button-group>
+          <button id="library" aria-label="全岛名册与导入" title="全岛名册与导入">${svg(BookUser, 18)}</button>
+          <button id="restore" class="subtle">${svg(RotateCcw, 16)}恢复默认</button>
+        </div>
         <button id="create" class="primary">${svg(UserRoundPlus, 17)}新增村民</button>
       </div>`,
     )
@@ -451,6 +459,7 @@ export function createUI(options: {
     const toggle = el<HTMLInputElement>('#showNames')
     toggle.checked = main.dataset.labels !== 'off'
     toggle.onchange = () => setLabels(toggle.checked)
+    enhancePanel(modal)
     const container = el('#list')
     for (const p of snapshot.filter((p) => !filter || p.area === filter)) {
       const row = document.createElement('div')
@@ -519,8 +528,8 @@ export function createUI(options: {
       `
       <form id="resident">
         <div class="fields">
-          <label>网站名称<input name="name" required placeholder="例如，海岛日记" autocomplete="off" maxlength="48"></label>
-          <label>村民昵称<input name="nickname" maxlength="16" placeholder="留空使用网站名称" autocomplete="off"></label>
+          <label>网站名称<input type="text" name="name" required placeholder="例如，海岛日记" autocomplete="off" maxlength="48"></label>
+          <label>村民昵称<input type="text" name="nickname" maxlength="16" placeholder="留空使用网站名称" autocomplete="off"></label>
           <label>网站链接<div class="address">${svg(Globe2, 17)}<input name="url" type="text" required inputmode="url" placeholder="https://example.com" autocomplete="off" spellcheck="false" maxlength="4096"></div></label>
           <div class="character">
             <div id="portrait"></div>
@@ -714,6 +723,7 @@ export function createUI(options: {
       options.change(item ? data.map((d) => (d.id === p.id ? p : d)) : [...data, p], p.id)
       options.tone(810)
     }
+    enhancePanel(el('#resident'))
     if (!item) name.focus()
   }
   el('#add').onclick = () => form()

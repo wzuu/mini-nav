@@ -1691,7 +1691,7 @@ void main() {
 }
 `
 
-function* createEngine(): Generator<void, GlassEngine | null> {
+function createEngine(): GlassEngine | null {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
@@ -1708,10 +1708,7 @@ function* createEngine(): Generator<void, GlassEngine | null> {
   if (!vs || !fs || !program) return null
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
-  const parallel = gl.getExtension('KHR_parallel_shader_compile')
   gl.linkProgram(program)
-  // Let the island keep rendering with the CSS fallback while the lens program links.
-  while (parallel && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) yield
   // A shader's own status is asked for only when linking fails: every such question waits for
   // the GPU, and a program that linked has answered it.
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -3579,17 +3576,10 @@ function* createEngine(): Generator<void, GlassEngine | null> {
 }
 
 let engine: GlassEngine | null | undefined
-let pending: ReturnType<typeof createEngine> | undefined
 
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
-  if (engine === undefined) {
-    pending ??= createEngine()
-    const result = pending.next()
-    if (!result.done) return null
-    engine = result.value
-    pending = undefined
-  }
+  if (engine === undefined) engine = createEngine()
   return engine
 }

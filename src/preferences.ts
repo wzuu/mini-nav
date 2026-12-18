@@ -1,3 +1,5 @@
+import { skyIds } from './skies'
+import { bindTabs, enhancePanel } from './widget-host'
 import { studio, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
 import { mergePeople, allPeople, download, writeAll } from './storage'
 import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
@@ -19,6 +21,7 @@ const items = [
   ['#hide', '隐藏界面按钮'],
   ['#labels', '头顶昵称'],
   ['#find', '搜索按钮'],
+  ['#suggestions', '搜索建议'],
   ['#atlas', '切换小岛'],
   ['#manage', '管理村民'],
   ['#add', '新增村民'],
@@ -50,7 +53,7 @@ function defaults(): Prefs {
     quality: 'high',
     title: defaultTitle,
     engine: '百度',
-    newTab: false,
+    newTab: true,
     hidden: [],
     enabled: [0],
   }
@@ -66,7 +69,7 @@ function read() {
     if (qualities.includes(saved?.quality)) p.quality = saved.quality
     if (typeof saved?.title === 'string' && saved.title !== '一平方公里的王国') p.title = saved.title
     if (saved && Object.hasOwn(engines, saved.engine)) p.engine = saved.engine
-    p.newTab = saved?.newTab === true
+    if (typeof saved?.newTab === 'boolean') p.newTab = saved.newTab
     if (Array.isArray(saved?.hidden)) p.hidden = saved.hidden
     if (localStorage.getItem('islet.labels') === 'off') p.hidden.push('#labels')
   } catch {}
@@ -146,7 +149,10 @@ export function preferences(
     if (form) studioPanel(form, current(), view)
   })
   document.querySelector<HTMLButtonElement>('#customize')!.onclick = () => {
-    dialog('定制', '<section id="studio"><div id="studioOptions"></div><footer><span role="status">修改后自动保存</span></footer></section>')
+    dialog(
+      '定制',
+      '<section id="studio"><div id="studioOptions"></div><footer><span role="status"></span></footer></section>',
+    )
     studioPanel(document.querySelector<HTMLElement>('#studio')!, current(), view)
   }
   function show() {
@@ -198,7 +204,7 @@ export function preferences(
     <div class="actions"><button type="button" class="secondary" id="backup">导出 JSON</button><button type="button" class="primary" id="upload">导入 JSON</button></div>
     <input hidden type="file" accept=".json,application/json" id="file">
    </div>
-   <footer><span role="status">修改后自动保存</span><button id="resetPrefs" type="button">恢复默认设置</button></footer>
+   <footer><span role="status"></span><button id="resetPrefs" type="button">恢复默认设置</button></footer>
   </form>`,
     )
     const form = document.querySelector<HTMLFormElement>('#preferences')!
@@ -221,23 +227,7 @@ export function preferences(
     }
     fill(prefs)
     const status = form.querySelector<HTMLElement>('[role=status]')!
-    const tabs = Array.from(form.querySelectorAll<HTMLButtonElement>('[role=tab]'))
-    tabs.forEach((tab, i) => {
-      tab.onclick = () => {
-        tabs.forEach((t, j) => {
-          t.tabIndex = i === j ? 0 : -1
-          t.setAttribute('aria-selected', String(i === j))
-          form.querySelector<HTMLElement>('#panel' + j)!.hidden = i !== j
-        })
-      }
-      tab.onkeydown = (e) => {
-        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
-        e.preventDefault()
-        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]
-        next.focus()
-        next.click()
-      }
-    })
+    bindTabs(form)
     form.onsubmit = (e) => e.preventDefault()
     form.querySelector<HTMLButtonElement>('#resetPrefs')!.onclick = () => {
       if (!confirm('恢复默认首页设置？各岛村民将保留。')) return
@@ -256,8 +246,10 @@ export function preferences(
         save()
     }
     bindBackup(form, status)
+    enhancePanel(form)
     function save() {
       const previous = prefs.enabled
+      const oldStyle = prefs.uiStyle
       prefs = {
         labelStyle: form.querySelector<HTMLInputElement>('input[name=labelStyle]:checked')!
           .value as LabelStyle,
@@ -270,6 +262,7 @@ export function preferences(
         hidden: checks.filter((c) => !c.checked).map((c) => c.value),
       }
       apply()
+      if (oldStyle !== prefs.uiStyle) enhancePanel(form)
       if (previous.join() !== prefs.enabled.join()) refreshIslands()
       try {
         localStorage.setItem('islet.labels', main.dataset.labels!)
@@ -326,7 +319,7 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
         climate: c,
       } = JSON.parse(await selected.text())
       const layout = custom ? parseStudio(custom) : null
-      const skies = ['autumn', 'cloud', 'mist', 'rain', 'storm', 'snow']
+      const skies: readonly string[] = skyIds
       if (
         format !== 'islet-v1' ||
         !qualities.includes(p.quality) ||

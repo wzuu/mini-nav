@@ -1,26 +1,10 @@
-import {
-  createElement,
-  Sun,
-  CloudSun,
-  CloudFog,
-  CloudRain,
-  CloudLightning,
-  CloudSnow,
-  Sunrise,
-  Sunset,
-  Moon,
-  ChevronDown,
-  type IconNode,
-} from 'lucide'
+import { createElement, Sun, Sunrise, Sunset, Moon, ChevronDown, type IconNode } from 'lucide'
 import type { Theme, Period } from './world/scene'
-const weather: Record<Theme, [IconNode, string]> = {
-  autumn: [Sun, '秋日暖阳'],
-  cloud: [CloudSun, '多云'],
-  mist: [CloudFog, '薄雾'],
-  rain: [CloudRain, '细雨'],
-  storm: [CloudLightning, '雷雨'],
-  snow: [CloudSnow, '初雪'],
-}
+import { skies, skyMenu, fromCode } from './skies'
+const weather = Object.fromEntries(skyMenu.map((id) => [id, [skies[id].icon, skies[id].label]])) as Record<
+  Theme,
+  [IconNode, string]
+>
 const periods: Record<Period, [IconNode, string]> = {
   dawn: [Sunrise, '清晨'],
   day: [Sun, '白天'],
@@ -36,13 +20,6 @@ type State = {
   city?: City
   updated: number
   observed?: Theme
-}
-function fromCode(code: number): Theme {
-  if (code >= 95) return 'storm'
-  if (code === 85 || code === 86 || (code >= 71 && code <= 77)) return 'snow'
-  if (code >= 51) return 'rain'
-  if (code >= 45) return 'mist'
-  return code >= 2 ? 'cloud' : 'autumn'
 }
 function localPeriod(): Period {
   const h = new Date().getHours()
@@ -72,6 +49,7 @@ export function setupClimate(
       if (old === 'snow') state.sky = 'snow'
     }
   } catch {}
+  if (state.observed && !Object.hasOwn(weather, state.observed)) delete state.observed
   const buttons = (group: typeof weather | typeof periods) =>
     Object.entries(group)
       .map(

@@ -1,4 +1,6 @@
-import { editor, type Decoration } from './layout-editor'
+import { skyIds, skies as weather } from './skies'
+import { bindTabs, enhancePanel } from './widget-host'
+import type { Decoration } from './layout-editor'
 import { islands } from './islands'
 import { download } from './storage'
 const originals = islands.map((s) => s.name)
@@ -11,14 +13,13 @@ const fields = {
   always: ['搜索栏', ['按需展开', '常驻']],
   label: ['昵称字号', ['标准', '大', '小']],
   opacity: ['面板透明度', ['默认', '通透', '实色']],
-  icons: ['昵称图标', ['关闭', '开启']],
   animate: ['环境动画', ['开启', '关闭']],
   orbit: ['缓慢环绕', ['关闭', '开启']],
   animals: ['动物与光点', ['标准', '关闭', '丰富']],
   audio: ['环境音', ['关闭', '海浪', '风声', '鸟鸣', '雨声', '风铃', '篝火', '钟声']],
-  stats: ['性能统计', ['关闭', '开启']],
+  stats: ['显示 FPS', ['关闭', '开启']],
 } as const
-const skies = ['跟随全局', '晴天', '多云', '薄雾', '细雨', '雷雨', '初雪']
+const skies = ['跟随全局', ...skyIds.map((id) => weather[id].label)]
 const periods = ['跟随全局', '清晨', '白天', '黄昏', '月夜']
 function defaults() {
   return {
@@ -130,9 +131,30 @@ export function studioPanel(
 ) {
   const host = form.querySelector<HTMLElement>('#studioOptions')!,
     status = form.querySelector<HTMLElement>('footer span')!
-  const group = document.createElement('div')
-  group.className = 'pref-pair'
-  host.replaceChildren(group)
+  const selected = host.querySelector('[role=tab][aria-selected=true]')?.id
+  const sections = [
+    ['本岛布局', []],
+    ['时钟导航', ['clock', 'font', 'hours', 'bar', 'always']],
+    ['界面显示', ['label', 'opacity', 'stats']],
+    ['环境动画', ['audio', 'pace', 'animate', 'orbit', 'animals']],
+  ] as const
+  host.innerHTML = `<div class="pref-tabs" role="tablist" aria-label="定制">
+    ${sections.map(([name], i) => `<button type="button" role="tab" id="tab${i}" aria-controls="panel${i}">${name}</button>`).join('')}
+  </div>`
+  const panels = sections.map((_, i) => {
+    const panel = document.createElement('div')
+    panel.id = 'panel' + i
+    panel.setAttribute('role', 'tabpanel')
+    panel.setAttribute('aria-labelledby', 'tab' + i)
+    const grid = document.createElement('div')
+    grid.className = 'pref-pair'
+    panel.append(grid)
+    host.append(panel)
+    return { panel, grid }
+  })
+  bindTabs(host)
+  host.querySelector<HTMLButtonElement>('#' + (selected || 'tab0'))!.click()
+  const group = panels[0].grid
   function save() {
     try {
       parseStudio(studio)
@@ -143,7 +165,13 @@ export function studioPanel(
     }
     apply()
   }
-  function select(label: string, items: readonly string[], n: number, set: (i: number) => void) {
+  function select(
+    grid: HTMLElement,
+    label: string,
+    items: readonly string[],
+    n: number,
+    set: (i: number) => void,
+  ) {
     const l = document.createElement('label'),
       s = document.createElement('select')
     s.setAttribute('aria-label', label)
@@ -155,10 +183,9 @@ export function studioPanel(
       save()
     }
     l.append(s)
-    group.append(l)
+    grid.append(l)
   }
   const a = studio.layouts[current]
-  editor(host, current, a, save)
   const name = document.createElement('input')
   name.value = a.name
   name.maxLength = 12
@@ -183,8 +210,8 @@ export function studioPanel(
   water.textContent = '海水颜色'
   water.append(color)
   group.append(water)
-  select('本岛天气', skies, a.sky, (i) => (a.sky = i))
-  select('锁定时段', periods, a.period, (i) => (a.period = i))
+  select(group, '本岛天气', skies, a.sky, (i) => (a.sky = i))
+  select(group, '锁定时段', periods, a.period, (i) => (a.period = i))
   for (const k of ['axis', 'road'] as const) {
     const input = document.createElement('input'),
       l = document.createElement('label')
@@ -202,8 +229,10 @@ export function studioPanel(
     l.append(input)
     group.append(l)
   }
-  for (const k of Object.keys(fields) as (keyof typeof fields)[])
-    select(fields[k][0], fields[k][1], studio[k], (i) => (studio[k] = i))
+  sections.forEach(([, keys], index) => {
+    for (const k of keys)
+      select(panels[index].grid, fields[k][0], fields[k][1], studio[k], (i) => (studio[k] = i))
+  })
   const actions = document.createElement('div')
   actions.className = 'line'
   host.append(actions)
@@ -259,4 +288,5 @@ export function studioPanel(
     save()
     studioPanel(form, current, view)
   })
+  enhancePanel(form)
 }

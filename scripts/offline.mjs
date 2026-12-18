@@ -5,6 +5,11 @@ import { relative } from 'node:path'
 
 const read = (file) => readFileSync(file, 'utf8')
 const credits = [
+  'react/LICENSE',
+  'react-dom/LICENSE',
+  'scheduler/LICENSE',
+  '@ui-sdk/core/LICENSE',
+  '@ui-sdk/react/LICENSE',
   'fflate/LICENSE',
   'pinyin-pro/LICENSE',
   'three/LICENSE',

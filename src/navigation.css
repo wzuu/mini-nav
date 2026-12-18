@@ -151,8 +151,8 @@ summary {
   font-size: 13px;
   min-width: 0;
 }
-#studioOptions :is(select, input),
-#traits :is(select, input) {
+#studioOptions :is(select, input:not([type='color'])),
+#traits :is(select, input:not([type='color'])) {
   max-width: 100%;
   width: 100%;
   border: var(--border);
@@ -189,6 +189,13 @@ summary {
 }
 [data-font='2'] #clock time {
   font-family: monospace;
+}
+[data-opacity='1'][data-ui-style='classic'] {
+  --toolbar-face: #ffffffbd;
+}
+[data-opacity='2'][data-ui-style='classic'] {
+  --toolbar-face: #fafdf7;
+  --toolbar-text: #163e50;
 }
 [data-opacity='1'] #ui :is(#controls, #searchbar, #modal) {
   background-color: #ffffffbd;
@@ -259,8 +266,12 @@ summary {
   line-height: 14px;
 }
 #labels .website strong {
+  display: none;
   border-radius: 4px;
   overflow: hidden;
+}
+#labels button:hover .website strong {
+  display: grid;
 }
 #labels .website span {
   font: inherit;

@@ -1,0 +1,251 @@
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' source(none);
+@source "./vendor/liquid-glass";
+@source "./widgets.tsx";
+@custom-variant dark (&:where(.dark, .dark *));
+[data-ui-style='liquid'] #ui :is(#settings, #customize, #theme, #hide, #sound) {
+  color: white;
+  text-shadow: 0 1px 4px #08455f99;
+}
+[data-ui-style='liquid'] #ui :is(#settings, #customize, #theme, #hide, #sound) svg {
+  filter: drop-shadow(0 1px 2px #08455f80);
+}
+[data-ui-style='classic'] #ui :is(#settings, #customize, #theme, #hide, #sound) {
+  background: var(--toolbar-face);
+  color: var(--toolbar-text, var(--text));
+}
+[data-ui-style='classic'] #ui :is(#settings, #customize, #theme, #hide, #sound):hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--toolbar-face);
+  color: #128397;
+}
+.kit {
+  min-width: 0;
+  font-size: 14px;
+}
+.kit button {
+  text-shadow: none;
+}
+.kit-tabs {
+  margin-bottom: 18px;
+}
+.kit-tabs button {
+  flex: 1;
+  padding-inline: 4px;
+}
+.kit-switch {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: var(--border);
+}
+.kit-switch > div {
+  width: 100%;
+  justify-content: space-between;
+}
+.kit-select [data-glass-host] {
+  gap: 4px;
+  padding-inline: 14px;
+  border-style: solid;
+}
+.kit-select [data-glass-popup] {
+  margin: 0;
+  border: 0;
+  background-color: #f4fbfc;
+}
+.kit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+.reset-island {
+  padding: 8px 14px;
+  color: #994439;
+}
+#modal:has(.kit-tabs) {
+  width: min(468px, calc(100vw - 24px));
+}
+@media (max-width: 420px) {
+  #panel0:has(.kit) .pref-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.resident-actions [data-button-group] {
+  display: inline-flex;
+  align-items: center;
+  background: #dfefed;
+  border-radius: 16px;
+  color: #116366;
+}
+.resident-actions #library {
+  background: transparent;
+  padding: 0 12px;
+}
+.resident-actions #restore {
+  border-left: var(--border);
+  border-radius: 0 16px 16px 0;
+}
+.resident-actions [data-button-group] button:hover {
+  background: #bfe4df;
+}
+.resident-actions .kit-group button {
+  min-height: 0;
+  border-radius: 999px;
+}
+.resident-actions .kit-group button:first-of-type {
+  padding-inline: 9px;
+}
+.resident-actions .kit-group button:last-of-type {
+  padding-inline: 16px;
+}
+.library .kit-select {
+  flex: 1 1 146px;
+}
+.library .line:has(.kit-select) {
+  align-items: end;
+}
+.library .line .kit:not(.kit-button) button {
+  background: transparent;
+  padding: 0 12px;
+  min-height: 0;
+  color: inherit;
+}
+.library .line .kit-select button {
+  padding: 0 15px;
+  color: #163e50;
+}
+.library .line .kit-button {
+  margin-bottom: 4px;
+}
+.library .line .kit-button button {
+  padding-inline: 15px;
+}
+.library .kit-group button.text-red-800 {
+  color: #a53122;
+}
+.library [data-button-group] {
+  display: flex;
+  gap: 6px;
+}
+.library .kit-button:has(+ #fileName) {
+  display: inline-block;
+  vertical-align: middle;
+}
+#fileName {
+  overflow-wrap: anywhere;
+}
+[data-ui-style='liquid']
+  .library
+  :is(input[type='search'], #folders select, #directory button:not(:first-of-type), #clearRecent) {
+  background: var(--control-face);
+  box-shadow:
+    var(--rim),
+    0 2px 5px #15455a17;
+  border-radius: 18px;
+}
+[data-ui-style='liquid'] .library input[type='search'] {
+  min-height: 48px;
+  padding-inline: 16px;
+  border-radius: 24px;
+}
+@media (max-width: 520px) {
+  #modal:has(.library) { overflow-x: hidden; }
+  .library .assignments .kit-select {
+    flex-basis: calc(100% - 128px);
+  }
+  .resident-actions {
+    gap: 6px;
+  }
+  .resident-actions #create {
+    padding-inline: 6px;
+    min-width: 94px;
+  }
+  .resident-actions #restore,
+  .resident-actions .kit-group button:last-of-type {
+    padding-inline: 10px;
+  }
+}
+
+#traits label:has(input[type=color]),
+#studioOptions label:has(input[type=color]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+#traits input[type=color],
+#studioOptions input[type=color] {
+  order: -1;
+  flex: none;
+}
+[data-ui-style=liquid] #modal input[type=color] {
+  background: var(--control-face);
+  box-shadow: var(--rim), 0 2px 5px #15455a24;
+}
+#resident .traits:has(.kit-select) label[for=job] {
+  display: none;
+}
+#resident .traits:has(.kit-select) > div:first-child {
+  justify-content: flex-end;
+}
+#resident .traits, #resident .fields > *, #resident fieldset {
+  min-width: 0;
+}
+#resident .traits .kit-select {
+  display: block;
+}
+#modal .actions .kit-button button,
+#resident .kit-button button {
+  gap: 5px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+#resident .zones .kit-button button {
+  width: 100%;
+  padding-inline: 2px;
+}
+#resident .zones .kit-button button[aria-pressed=true] {
+  background: #99eadc;
+  color: #084c49;
+  box-shadow: inset 0 0 0 1px #168c80;
+}
+#resident .traits .kit-button button,
+#traits .kit-button button {
+  font-size: 12px;
+  min-height: 32px;
+  padding-inline: 9px;
+}
+[data-ui-style=liquid] #resident input[type=file]::file-selector-button {
+  border: 0;
+  border-radius: 16px;
+  background: var(--control-face);
+  box-shadow: var(--rim);
+  padding: 7px 10px;
+  color: inherit;
+}
+#resident .traits:has(.kit-select) {
+  position: relative;
+}
+#resident .traits:has(.kit-select) > div:first-child {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+#resident .traits .kit-select > div > :first-child {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+[data-ui-style=liquid] #resident .fields input[type=text] {
+  border-radius: 22px;
+  background: var(--control-face);
+  box-shadow: var(--rim), 0 2px 5px #15455a17;
+}
+[data-ui-style=liquid] #resident .fields input[type=text]:focus {
+  outline: 2px solid #168c8099;
+  outline-offset: 1px;
+}

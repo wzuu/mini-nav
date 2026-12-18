@@ -18,7 +18,8 @@ import { islandLayout } from './layout'
 import { wildlife, decorations } from './wildlife'
 import type { Area } from '../bookmarks'
 
-export type Theme = 'autumn' | 'snow' | 'cloud' | 'mist' | 'rain' | 'storm'
+import { skies, skyIds, type Theme } from '../skies'
+export type { Theme }
 export type Period = 'day' | 'dawn' | 'dusk' | 'night'
 export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   // The lens already resolves MSAA. A second multisampled canvas only adds bandwidth.
@@ -214,26 +215,14 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     return {
       night: +(period === 'night'),
       dawn: +(period === 'dawn'),
-      rain: theme === 'storm' ? 1 : theme === 'rain' ? 0.56 : 0,
-      storm: +(theme === 'storm'),
-      mist: +(theme === 'mist'),
-      overcast:
-        theme === 'storm'
-          ? 1
-          : theme === 'rain'
-            ? 0.84
-            : theme === 'cloud'
-              ? 0.65
-              : theme === 'mist'
-                ? 0.38
-                : 0,
+      ...skies[theme].effects,
     }
   }
   let globalTheme = theme as Theme,
     globalPeriod = period as Period
   function climate() {
     const cfg = studio.layouts[goal === 1 ? other.id : active.id]
-    theme = ([globalTheme, 'autumn', 'cloud', 'mist', 'rain', 'storm', 'snow'] as Theme[])[cfg.sky]
+    theme = skyIds[cfg.sky - 1] ?? globalTheme
     period = ([globalPeriod, 'dawn', 'day', 'dusk', 'night'] as Period[])[cfg.period]
     document.getElementById('ui')!.dataset.period = period
     targets = climateTargets()
@@ -295,7 +284,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
   for (const event of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'visibilitychange', 'studio'])
     window.addEventListener(event, () => (last = performance.now()), { passive: true })
   renderer.info.autoReset = false
-  function frame(now: number) {
+  function frame(now: number, force = false) {
     if (document.hidden) return
     const fps =
       other !== active || now - last < 1500 || studio.pace === 1
@@ -305,7 +294,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
           : now - last > 15000
             ? 15
             : 30
-    if (now - prev < 1000 / fps - 1) return
+    if (!force && now - prev < 1000 / fps - 1) return
     renderer.info.reset()
     if (!studio.animate) anim += Math.min(0.16, (now - prev) / 1000)
     const dt = Math.max(0, Math.min(0.16, (now - prev) / 1000))
@@ -313,7 +302,6 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     time += dt
     const { snow, evening } = sunMix
     sunMix.time.value = anim
-    snow.value = T.MathUtils.damp(snow.value, Number(theme === 'snow'), 3.5, dt)
     evening.value = T.MathUtils.damp(evening.value, Number(period === 'dusk'), 3.5, dt)
     const s = snow.value,
       e = evening.value
@@ -326,7 +314,11 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
 
     for (const key of channels) {
       const u = sunMix[key]
-      u.value = T.MathUtils.damp(u.value, targets[key], 3, dt)
+      const intensity =
+        key === 'rain' && theme === 'showers'
+          ? targets.rain * (0.65 + 0.35 * Math.sin(anim * 0.85))
+          : targets[key]
+      u.value = T.MathUtils.damp(u.value, intensity, 3, dt)
     }
     const n = sunMix.night.value,
       d = sunMix.dawn.value,
@@ -364,28 +356,18 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number) {
     render(scene, quality, (goal === 1 ? other : active).people.tossed)
     frames++
     if (now - sample >= 1000) {
-      if (studio.stats)
-        stats.textContent =
-          Math.round((frames * 1000) / (now - sample)) +
-          ' FPS · ' +
-          renderer.info.render.calls +
-          ' 次绘制 · ' +
-          renderer.info.memory.geometries +
-          ' 几何体 · ' +
-          renderer.info.memory.textures +
-          ' 纹理 · ' +
-          cache.size +
-          ' 岛'
+      if (studio.stats) stats.textContent = Math.round((frames * 1000) / (now - sample)) + ' FPS'
       frames = 0
       sample = now
     }
   }
-  renderer.setAnimationLoop(frame)
+  renderer.setAnimationLoop((now) => frame(now))
   return {
     scene,
     view,
     camera,
     renderer,
+    renderIsland: () => frame(performance.now(), true),
     get people() {
       return goal === 1 ? other.people : active.people
     },

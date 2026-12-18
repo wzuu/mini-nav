@@ -1,3 +1,4 @@
+import { enhancePanel } from './widget-host'
 import {
   readPeople,
   areas,
@@ -39,12 +40,12 @@ export function tools(
     dialog(
       '全岛名册',
       `<section class="library">
- <div class="line"><input type="search" placeholder="名称、拼音、域名或小岛" aria-label="筛选村民"><select id="scope"><option value="all">全部小岛</option><option value="fav">收藏</option><option value="recent">最近访问</option><option value="trash">回收站</option>${islands.map((s, i) => '<option value="' + i + '">' + s.name + '</option>').join('')}</select></div>
+ <div class="line"><input type="search" placeholder="名称、拼音、域名或小岛" aria-label="筛选村民"><select id="scope" aria-label="筛选范围"><option value="all">全部小岛</option><option value="fav">收藏</option><option value="recent">最近访问</option><option value="trash">回收站</option>${islands.map((s, i) => '<option value="' + i + '">' + s.name + '</option>').join('')}</select></div>
  <div class="line"><label><input type="checkbox" id="all"> 全选</label><small id="count"></small><button id="clearRecent">清空最近访问</button></div>
  <div id="directory"></div>
- <div class="line"><select id="dest" aria-label="目标小岛">${islands.map((s, i) => '<option value="' + i + '">' + s.name + '</option>').join('')}</select><button id="move">移动到该岛</button>
+ <div class="line assignments"><select id="dest" aria-label="目标小岛">${islands.map((s, i) => '<option value="' + i + '">' + s.name + '</option>').join('')}</select><button id="move">移动到该岛</button>
  <select id="zone" aria-label="活动区域"></select><button id="assign">改区域</button></div>
- <div class="line"><button id="html">导入书签</button><button id="export">导出所选</button><button id="favorite">切换收藏</button><button id="erase">删除</button><button id="recover">恢复</button></div>
+ <div class="line"><div data-button-group aria-label="书签文件"><button id="html">导入书签</button><button id="export">导出所选</button></div><div data-button-group aria-label="批量管理"><button id="favorite">切换收藏</button><button id="erase">删除</button><button id="recover">恢复</button></div></div>
  <small role="status"></small></section>`,
     )
     const get = <E extends HTMLElement = HTMLButtonElement>(s: string) => modal.querySelector<E>(s)!
@@ -114,7 +115,8 @@ export function tools(
       get('#clearRecent').hidden = key !== 'recent'
       get('#recover').hidden = !deleted
       get('#erase').textContent = deleted ? '彻底删除' : '删除'
-      for (const id of ['move', 'assign', 'favorite', 'zone', 'dest']) get('#' + id).hidden = deleted
+      get('.assignments').hidden = deleted
+      get('#favorite').hidden = deleted
       const update = () => {
         get('#count').textContent = '已选 ' + selected.size + ' / ' + shown.length
         all.checked = !!shown.length && selected.size === shown.length
@@ -168,6 +170,7 @@ export function tools(
     query.oninput = draw
     scope.onchange = draw
     draw()
+    enhancePanel(get('.library'))
     void dictionary(() => {
       if (query.value) draw()
     })
@@ -236,19 +239,23 @@ export function tools(
 function importHTML(dialog: Dialog, current: number, refresh: () => void, back: () => void) {
   dialog(
     '导入浏览器书签',
-    `<section class="library"><p>选择浏览器导出的 HTML 或名册导出的 JSON。按文件夹分配小岛，自动跳过重复网址。</p><input type="file" accept=".html,.htm,.json"><p role="status"></p><div id="folders"></div><button class="primary" disabled>导入所选</button></section>`,
+    `<section class="library"><p>选择浏览器导出的 HTML 或名册导出的 JSON。按文件夹分配小岛，自动跳过重复网址。</p><input type="file" hidden accept=".html,.htm,.json"><button class="secondary" id="pickFile">选择书签文件</button> <small id="fileName"></small><p role="status"></p><div id="folders"></div><button class="primary" disabled>导入所选</button></section>`,
     back,
   )
   const root = document.querySelector<HTMLElement>('#modal .library')!,
     input = root.querySelector('input')!,
     status = root.querySelector<HTMLElement>('[role=status]')!,
     folders = root.querySelector('#folders')!,
-    ok = root.querySelector('button')!
+    ok = root.querySelector<HTMLButtonElement>('.primary')!
+  const fileName = root.querySelector('#fileName')!
+  root.querySelector<HTMLButtonElement>('#pickFile')!.onclick = () => input.click()
+  enhancePanel(root)
   input.onchange = async () => {
     ok.disabled = true
     folders.replaceChildren()
     try {
       const file = input.files?.[0]
+      fileName.textContent = file?.name ?? ''
       if (!file) return
       if (file.size > 8 * 1024 * 1024) throw Error('文件超过 8 MB')
       const rows: { folder: string; name: string; url: string; p?: Resident; id?: number }[] = []

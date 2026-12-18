@@ -47,6 +47,12 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   function suggestions() {
     if (document.activeElement !== input) return
     index = -1
+    if (results.classList.contains('suppressed')) {
+      choices = []
+      results.replaceChildren()
+      results.hidden = true
+      return
+    }
     const q = input.value.trim().toLowerCase()
     choices = ranked()
       .filter((x) => matches(x, q))
@@ -88,7 +94,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   }
   input.oninput = suggestions
   input.onkeydown = (e) => {
-    if (e.isComposing) return
+    if (e.isComposing || results.classList.contains('suppressed')) return
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault()
       const n = results.childElementCount
@@ -99,7 +105,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
     }
   }
   function submit() {
-    if (!choices[index]) return false
+    if (results.classList.contains('suppressed') || !choices[index]) return false
     open(choices[index].p.url)
     return true
   }

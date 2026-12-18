@@ -177,9 +177,21 @@ export function weather(scene: T.Scene) {
     g.scale.setScalar(0.81 - 0.138 * i)
   })
   return function update(t: number) {
-    drops.visible = sunMix.rain.value > 0.005
+    // Use a stable prefix of each randomized particle field as precipitation intensifies.
+    const rain = sunMix.rain.value
+    drops.visible = rain > 0.005
+    if (drops.visible)
+      drops.geometry.setDrawRange(
+        0,
+        2 * Math.floor((drops.geometry.attributes.position.count * Math.sqrt(rain)) / 2),
+      )
     stars.visible = sunMix.overcast.value < 0.32
     snow.visible = sunMix.snow.value > 0.005
+    if (snow.visible)
+      snow.geometry.setDrawRange(
+        0,
+        Math.floor(snow.geometry.attributes.position.count * Math.sqrt(sunMix.snow.value)),
+      )
     birds.forEach(({ g, wings }, i) => {
       const a = t * 0.072 + i * 0.18 + (i === 2 ? 0.35 : 3.26),
         x = 10.72 * Math.cos(a),
