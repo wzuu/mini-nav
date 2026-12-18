@@ -326,9 +326,9 @@
   text-align: center;
   align-items: center;
 }
-[data-ui-style=liquid] #clock[data-lens] {
-  color: var(--ink-glass);
-  text-shadow: 0 1px 1px #fff4;
+[data-ui-style=liquid] :is(#clock, #controls, #searchbar) {
+  color: #fff;
+  text-shadow: 0 1px 3px #102e4570;
 }
 [data-ui-style=liquid] #clock:has(time.suppressed):has(#date.suppressed) { display: none; }
 [data-ui-style=liquid] #clock:has(time.suppressed) #date { padding: 0; }

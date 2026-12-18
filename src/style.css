@@ -112,9 +112,6 @@ dialog {
   letter-spacing: -.065em;
   padding-right: .065em;
 }
-[data-ui-style=liquid] #clock.refracted {
-  color: transparent;
-}
 #date {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
   padding: 5px 0 0 3px;
