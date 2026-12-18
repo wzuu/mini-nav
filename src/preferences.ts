@@ -1,6 +1,6 @@
 import { skyIds } from './skies'
 import { bindTabs, enhancePanel } from './widget-host'
-import { studio, performanceOptions, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
+import { saveStudio, studio, performanceOptions, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
 import { mergePeople, allPeople, download, writeAll } from './storage'
 import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
 import { lastIsland, islands } from './islands'
@@ -192,6 +192,10 @@ export function preferences(
      <div class="visibility">${islands.map(({ name }, i) => `<label class="switch">${i + 1} · ${name}<input type="checkbox" name="island" value="${i}" ${i === 0 ? 'disabled' : ''}></label>`).join('')}</div>
      <small>各岛独立管理村民。取消勾选会隐藏小岛并保留村民。</small>
     </fieldset>
+    <fieldset><legend>视角</legend>
+     <div class="visibility"><label class="switch">同步各岛缩放<input type="checkbox" name="syncZoom"></label></div>
+     <small>切岛保留当前倍率。保存当前视角可更新共用倍率，旋转和俯仰仍按岛保存。</small>
+    </fieldset>
    </div>
    <div class="fields" role="tabpanel" id="panel2" aria-labelledby="tab2" hidden>
     <fieldset><legend>界面风格</legend>
@@ -238,12 +242,14 @@ export function preferences(
       target = form.querySelector<HTMLSelectElement>('#target')!,
       quality = form.querySelector<HTMLSelectElement>('#quality')!,
       engine = form.querySelector<HTMLSelectElement>('#engine')!
+    const syncZoom = form.querySelector<HTMLInputElement>('input[name=syncZoom]')!
     const styles = form.querySelectorAll<HTMLInputElement>('input[name=uiStyle]')
     const choices = Array.from(form.querySelectorAll<HTMLInputElement>('input[name=island]'))
     const checks = Array.from(form.querySelectorAll<HTMLInputElement>('input[type=checkbox]:not([name])'))
     function fill(p: Prefs) {
       form.querySelector<HTMLInputElement>(`input[name=labelStyle][value=${p.labelStyle}]`)!.checked = true
       styles.forEach((radio) => (radio.checked = radio.value === p.uiStyle))
+      syncZoom.checked = studio.sharedZoom !== null
       quality.value = p.quality
       title.value = p.title
       target.value = p.newTab ? 'new' : 'same'
@@ -268,6 +274,11 @@ export function preferences(
     }
     title.oninput = save
     form.onchange = (e) => {
+      if (e.target === syncZoom) {
+        studio.sharedZoom = syncZoom.checked ? view().zoom : null
+        saveStudio(status)
+        return
+      }
       if ((e.target as Element).closest('.backup, #performanceOptions')) return
       if (
         e.target instanceof HTMLSelectElement ||

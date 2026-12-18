@@ -24,6 +24,7 @@ const periods = ['跟随全局', '清晨', '白天', '黄昏', '月夜']
 function defaults() {
   return {
     ...(Object.fromEntries(Object.keys(fields).map((k) => [k, 0])) as Record<keyof typeof fields, number>),
+    sharedZoom: null as number | null,
     layouts: originals.map((name) => ({
       name,
       objects: [] as Decoration[],
@@ -47,6 +48,11 @@ export function parseStudio(data: Studio) {
   for (const k of Object.keys(fields) as (keyof typeof fields)[]) {
     if (!Number.isInteger(data[k]) || !fields[k][1][data[k]]) throw Error('设置无效')
     value[k] = data[k]
+  }
+  if (data.sharedZoom != null) {
+    if (!Number.isFinite(data.sharedZoom) || data.sharedZoom < 0.82 || data.sharedZoom > 2.5)
+      throw Error('缩放倍率无效')
+    value.sharedZoom = data.sharedZoom
   }
   value.layouts = data.layouts.map(
     ({ objects = [], name, sky, period, sea, yaw, pitch, zoom, axis, road }) => {
@@ -124,7 +130,7 @@ export function resetStudio() {
     localStorage.setItem(studioKey, JSON.stringify(studio))
   } catch {}
 }
-function saveStudio(status: HTMLElement) {
+export function saveStudio(status: HTMLElement) {
   try {
     parseStudio(studio)
     localStorage.setItem(studioKey, JSON.stringify(studio))
@@ -262,9 +268,13 @@ export function studioPanel(
     actions.append(b)
   }
   button(layout, '保存当前视角', () => {
-    Object.assign(a, view())
+    const { yaw, pitch, zoom } = view()
+    Object.assign(a, { yaw, pitch })
+    if (studio.sharedZoom === null) a.zoom = zoom
+    else studio.sharedZoom = zoom
     save()
-    status.textContent = '已设为本岛默认视角'
+    if (status.textContent !== '保存失败')
+      status.textContent = studio.sharedZoom === null ? '已设为本岛默认视角' : '已保存本岛角度和各岛共用倍率'
   })
   button(layout, '重置本岛', () => {
     studio.layouts[current] = defaults().layouts[current]

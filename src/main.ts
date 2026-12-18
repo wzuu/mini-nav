@@ -69,9 +69,11 @@ let hovering = '',
   navigating = false,
   announce = '',
   announceTimer = 0
-const resetView = () => {
+const resetView = (switching = false) => {
   const { yaw, pitch, zoom } = studio.layouts[island]
-  Object.assign(view, { yaw, pitch, zoom })
+  view.yaw = yaw
+  view.pitch = pitch
+  if (!switching || studio.sharedZoom === null) view.zoom = studio.sharedZoom ?? zoom
 }
 resetView()
 ambience()
@@ -154,7 +156,7 @@ function travel(n: number, dir?: number) {
   }
   world.slide(n, dir ?? (n > island ? 1 : -1))
   island = n
-  resetView()
+  resetView(true)
   residents = readPeople(island)
   world.people.sync(residents)
   ui.mark(true)
@@ -173,7 +175,7 @@ const ui = createUI({
   view: () => ({ ...view }),
   locate(id, p) {
     travel(id)
-    resetView()
+    resetView(true)
     setTimeout(() => {
       if (island === id) {
         highlight(p)

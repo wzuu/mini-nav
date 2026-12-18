@@ -273,6 +273,10 @@ test('liquid form controls persist changes', async ({ page: p }) => {
   await p.getByRole('option', { name: '当前标签页' }).click()
   await p.locator('.kit-tabs').getByText('小岛').click()
   await p.locator('.kit-switch button').nth(1).click()
+  await p.locator('#panel1 .kit-switch button').last().click()
+  expect(await p.evaluate(() => JSON.parse(localStorage['islet.studio']).sharedZoom)).toBe(1)
+  await p.locator('#panel1 .kit-switch button').last().click()
+  expect(await p.evaluate(() => JSON.parse(localStorage['islet.studio']).sharedZoom)).toBeNull()
   const prefs = await p.evaluate(() => JSON.parse(localStorage['islet.preferences']))
   expect(prefs.newTab).toBe(false)
   expect(prefs.enabled).toEqual([0, 1])
@@ -437,7 +441,7 @@ test('settings categories and performance persistence', async ({ page: p }) => {
   await p.click('#settings')
   const tab = (name) => p.getByRole('tab', { name, exact: true }).click()
   const active = p.getByRole('tabpanel')
-  for (const [name, count] of [['常规', 1], ['小岛', 6], ['显示', 3], ['按钮', 7], ['提示', 3]]) {
+  for (const [name, count] of [['常规', 1], ['小岛', 7], ['显示', 3], ['按钮', 7], ['提示', 3]]) {
     await tab(name)
     await expect(active.getByRole('checkbox')).toHaveCount(count)
     expect(await p.locator('#modal').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
