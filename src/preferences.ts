@@ -15,7 +15,7 @@ const engines = {
   '360搜索': 'https://www.so.com/s?q=',
 }
 const visibility = {
-  general: [['#suggestions', '搜索建议']],
+  general: [['#suggestions', '搜索建议'], ['#zhiyi', '知意卡片']],
   display: [
     ['#clock time', '时间'],
     ['#date', '日期'],
@@ -102,6 +102,7 @@ export function adjacentIsland(id: number, direction: number) {
   return ids[(ids.indexOf(id) + direction + ids.length) % ids.length]
 }
 export const useNewTab = () => prefs.newTab
+export const usesZhiyi = () => prefs.engine === '知意'
 export const searchURL = (s: string) => engines[prefs.engine] + encodeURIComponent(s)
 export function preferences(
   dialog: (title: string, body: string) => void,
@@ -187,6 +188,7 @@ export function preferences(
       .join('')}</select></span></label>
     </div>
     ${switches('general')}
+    <small>网页版使用知意搜索时，开启卡片会在输入暂停后将关键词发送至知意。</small>
    </div>
    <div class="fields" role="tabpanel" id="panel1" aria-labelledby="tab1" hidden>
     <fieldset><legend>我的小岛</legend>

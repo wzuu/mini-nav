@@ -1,0 +1,9 @@
+{
+  "main_module": "cards.mjs",
+  "compatibility_date": "2026-12-19",
+  "keep_bindings": ["secret_text"],
+  "bindings": [
+    { "name": "LIMIT", "type": "ratelimit", "namespace_id": "19375", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.01 } }
+}

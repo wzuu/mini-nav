@@ -278,3 +278,38 @@ summary {
 #traits button:disabled {
   opacity: 0.55;
 }
+
+#zhiyi:not(:empty) {
+  margin: 4px 3px;
+  padding: 10px 5px 2px;
+  border-top: 1px solid #d1e6df;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #426a70;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#zhiyi article {
+  background: #fff;
+  margin-top: 7px;
+  padding: 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px #e0ede8;
+}
+#zhiyi strong { font-size: 15px; color: #123e4b; }
+#zhiyi p { font-size: 13px; margin: 4px 0; }
+#zhiyi table { width: 100%; table-layout: fixed; margin: 8px 0; }
+#zhiyi :is(td, th) { padding: 4px; text-align: left; }
+#zhiyi tr:nth-child(odd) { background: #eff8f4; }
+#zhiyi footer { display: flex; flex-wrap: wrap; gap: 5px; }
+#ui #zhiyi button {
+  width: auto;
+  max-width: 100%;
+  font-size: 12px;
+  padding: 5px 9px;
+  background: #e8f5f1;
+  color: #096962;
+  border-radius: 9px;
+}
+#ui #zhiyi button:is(:hover, :focus-visible) { background: #c9ebe1; }
+#zhiyi aside { margin-top: 6px; }

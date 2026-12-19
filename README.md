@@ -20,6 +20,10 @@
 
 按 `/` 搜索已启用小岛的村民，可输入网站名称、域名、昵称、职业、小岛名、拼音或首字母。按上下键选择并回车，或点击「定位」跳到村民所在的小岛。直接回车沿用网址和网络搜索逻辑。收藏和最近访问的网站优先显示。
 
+在 wzuu.github.io 网页版选用知意时，默认在本地建议后显示知意卡片。输入暂停 650 毫秒后，搜索框会将 2 到 160 个 UTF-16 代码单元的关键词经 Cloudflare Worker 发给知意，可能由外部数据源或模型处理。输入的村民昵称也可能成为关键词。已识别的网址、含 @ 的输入和输入法组词过程会跳过查询。可以在「首页设置」的「常规」中单独关闭「知意卡片」，保留本地搜索建议。离线文件和扩展不自动请求卡片。
+
+卡片最多预览前六张，工具在知意页面打开。直接回车仍执行完整搜索，方向键只选择本地建议。接口超时或限流不会阻止搜索。
+
 ![搜索和定位](screenshots/search.png)
 
 - 单击昵称访问网站，右键编辑。点击风车、店铺、田地或码头附近的区域可打开分类名册。
@@ -122,6 +126,12 @@ npm run preview
 
 第三方依赖的许可和标识说明见 `dist/THIRD_PARTY.txt`。
 
+
+## 知意中转服务
+
+Cloudflare Worker `mini-nav-cards` 独立于 Pages 发布。通过 Workers Scripts API 上传 `worker/cards.mjs` 和 `worker/metadata.json`，仅在 Worker Secret 中设置 `ZHIYI_KEY`。更新时保留已有 Secret。前端仅调用 `https://mini-nav-cards.wzuu.workers.dev/api/v1/cards`，请求体只有 q。中转固定上游地址和域名，拒绝重定向，按 IP 在各节点配置每分钟 20 次限流。Origin 检查限制浏览器来源，无法验证非浏览器客户端身份，其他同源 Pages 项目也能调用。
+
+构建后运行 `ZHIYI_LIVE=1 npx playwright test tests/zhiyi.spec.js` 可在授权来源下加载本地构建，连接真实 Worker 和知意服务。普通测试使用模拟响应。
 
 ## 本地验收
 

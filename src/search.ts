@@ -1,3 +1,4 @@
+import { cardSuggestions } from './zhiyi'
 import { islands } from './islands'
 import { jobs } from './jobs'
 import { enabledIslands } from './preferences'
@@ -27,6 +28,12 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   const results = document.createElement('div')
   results.id = 'suggestions'
   results.hidden = true
+  const local = document.createElement('div')
+  const cards = document.createElement('section')
+  cards.id = 'zhiyi'
+  cards.setAttribute('aria-live', 'polite')
+  results.append(local, cards)
+  const updateCards = cardSuggestions(cards, open)
   input.after(results)
   input.setAttribute('aria-controls', results.id)
   let choices: Entry[] = [],
@@ -41,15 +48,17 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   }
   function select(n: number) {
     index = n
-    Array.from(results.children).forEach((el, i) => el.classList.toggle('chosen', i === n))
-    results.children[n]?.scrollIntoView({ block: 'nearest' })
+    Array.from(local.children).forEach((el, i) => el.classList.toggle('chosen', i === n))
+    local.children[n]?.scrollIntoView({ block: 'nearest' })
   }
   function suggestions() {
     if (document.activeElement !== input) return
     index = -1
+    results.scrollTop = 0
+    updateCards('')
     if (results.classList.contains('suppressed')) {
       choices = []
-      results.replaceChildren()
+      local.replaceChildren()
       results.hidden = true
       return
     }
@@ -57,7 +66,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
     choices = ranked()
       .filter((x) => matches(x, q))
       .slice(0, 6)
-    results.replaceChildren()
+    local.replaceChildren()
     function row(title: string, detail: string, run: () => void) {
       const b = document.createElement('button')
       b.type = 'button'
@@ -66,7 +75,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
       small.textContent = detail
       b.append(small)
       b.onclick = run
-      results.append(b)
+      local.append(b)
       return b
     }
     for (const { p, island } of choices) {
@@ -84,20 +93,39 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
         index = -1
         input.form!.requestSubmit()
       })
-    results.hidden = !results.childElementCount
+    results.hidden = !local.childElementCount
   }
   input.onfocus = () => {
-    suggestions()
+    refresh()
     void dictionary(() => {
-      if (index < 0) suggestions()
+      if (index < 0) refresh()
     })
   }
-  input.oninput = suggestions
+  let composing = false
+  function refresh() {
+    suggestions()
+    if (!composing && !results.hidden && document.activeElement === input) updateCards(input.value.trim())
+  }
+  input.oninput = refresh
+  input.addEventListener('compositionstart', () => {
+    composing = true
+    updateCards('')
+  })
+  input.addEventListener('compositionend', () => {
+    composing = false
+    refresh()
+  })
+  input.form!.addEventListener('focusout', () => {
+    queueMicrotask(() => {
+      if (!input.form!.contains(document.activeElement)) updateCards('')
+    })
+  })
+  input.form!.addEventListener('submit', () => updateCards(''))
   input.onkeydown = (e) => {
     if (e.isComposing || results.classList.contains('suppressed')) return
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault()
-      const n = results.childElementCount
+      const n = local.childElementCount
       if (n)
         select(
           index < 0 ? (e.key === 'ArrowUp' ? n - 1 : 0) : (index + (e.key === 'ArrowUp' ? -1 : 1) + n) % n,
