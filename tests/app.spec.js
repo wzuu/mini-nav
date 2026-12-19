@@ -21,8 +21,10 @@ async function start(page) {
 async function expectPairedControls(page) {
   const controls = page.locator('#studio [role=tabpanel]:visible .pref-pair > *:visible')
   await expect(controls).toHaveCount(3)
-  const left = await controls.nth(1).boundingBox()
-  const right = await controls.nth(2).boundingBox()
+  // Sample both controls in one frame while the dialog is opening.
+  const [, left, right] = await controls.evaluateAll(nodes =>
+    nodes.map(node => node.getBoundingClientRect().toJSON()),
+  )
   expect(left.y).toBe(right.y)
   expect(left.x + left.width).toBeLessThanOrEqual(right.x)
 }
