@@ -493,7 +493,7 @@ export function createUI(options: {
     el('#restore').onclick = () =>
       confirm(
         '恢复默认村民',
-        '当前岛的书签和人物外观将替换为最初的 10 位村民。',
+        '当前岛的书签和人物外观将替换为最初的 11 位村民。',
         '恢复默认',
         () => {
           if (!guard(id, snapshot)) return

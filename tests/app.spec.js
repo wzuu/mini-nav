@@ -46,16 +46,17 @@ test('settings and directory', async ({ page: p }) => {
   await p.click('#close')
   await p.click('#manage')
   await p.click('#library')
+  await expect(p.locator('#searchbar input')).toHaveAttribute('placeholder', '知意搜索或输入网址')
   await p.locator('#directory input').first().check()
   await p.click('#erase', { trial: true })
   p.on('dialog', (d) => d.accept())
   await p.click('#erase')
-  await expect(p.locator('#directory input')).toHaveCount(9)
+  await expect(p.locator('#directory input')).toHaveCount(10)
   await p.selectOption('#scope', 'trash')
   await p.check('#all')
   await p.click('#recover')
   await p.selectOption('#scope', 'all')
-  await expect(p.locator('#directory input')).toHaveCount(10)
+  await expect(p.locator('#directory input')).toHaveCount(11)
   await p.click('#html')
   await p.setInputFiles('input[type=file]', {
     name: 'bookmarks.html',
@@ -65,7 +66,7 @@ test('settings and directory', async ({ page: p }) => {
     ),
   })
   await p.click('.library .primary')
-  await expect(p.locator('#directory input')).toHaveCount(11)
+  await expect(p.locator('#directory input')).toHaveCount(12)
   await p.click('#close')
   await p.keyboard.press('/')
   await p.fill('[name=query]', 'baidu')
@@ -112,7 +113,7 @@ test('offline islands', async ({ page: p }) => {
     ),
   )
   await p.goto(pathToFileURL(resolve('output/微观导航主页.html')).href)
-  await expect(p.locator('#labels button')).toHaveCount(10)
+  await expect(p.locator('#labels button')).toHaveCount(11)
   await expect(p.locator('#loading')).toHaveCount(0)
   await p.screenshot({ path: 'test-results/home.png' })
   for (const i of [2, 3, 4, 5, 6, 1]) {
@@ -122,7 +123,7 @@ test('offline islands', async ({ page: p }) => {
       () =>
         !document.querySelector('#labels').hidden &&
         document.querySelector('#labels').childElementCount ===
-          (localStorage['islet.island'] === '0' ? 10 : 0),
+          (localStorage['islet.island'] === '0' ? 11 : 0),
     )
     await p.screenshot({ path: 'test-results/island-' + i + '.png' })
   }
@@ -154,7 +155,7 @@ test('merge, reject invalid IDs and preserve settings', async ({ page: p }) => {
   p.on('dialog', (d) => d.accept())
   await Promise.all([p.waitForEvent('load'), send()])
   await p.click('#manage')
-  await expect(p.locator('#list .person-row')).toHaveCount(11)
+  await expect(p.locator('#list .person-row')).toHaveCount(12)
   await p.click('#close')
   await p.click('#settings')
   await p.getByRole('tab', { name: '数据' }).click()
@@ -183,7 +184,7 @@ test('liquid UI and fixed positions', async ({ page: p }) => {
   await islandName.blur()
   await p.click('#close')
   await p.reload()
-  await expect(p.locator('#labels button')).toHaveCount(10)
+  await expect(p.locator('#labels button')).toHaveCount(11)
   await p.click('#manage')
   await p.click('[aria-label="编辑 百度"]')
   await p.click('#traits summary')
@@ -214,6 +215,7 @@ test('settings, keyboard search and bulk actions', async ({ page: p }) => {
   await expect(p.locator('#searchbar')).toBeVisible()
   await p.click('#manage')
   await p.click('#library')
+
   await p.locator('#directory input').first().check()
   await p.click('#favorite')
   await p.selectOption('#scope', 'fav')
@@ -334,7 +336,7 @@ test('glass directory and bookmark import', async ({ page: p }) => {
   })
   p.on('dialog', (d) => d.accept())
   await p.locator('.kit-button').getByRole('button', { name: '导入所选' }).click()
-  await expect(p.locator('#directory input')).toHaveCount(11)
+  await expect(p.locator('#directory input')).toHaveCount(12)
 })
 
 test('city weather codes and saved island weather', async ({ page: p }) => {

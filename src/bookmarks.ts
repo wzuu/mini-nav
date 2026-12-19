@@ -128,6 +128,15 @@ export const defaults: Resident[] = [
     hat: '#db4335',
     coat: '#e6553b',
   },
+  {
+    id: '11',
+    name: '知意',
+    url: 'https://3kkk.cn/',
+    role: 'farmer',
+    area: 'field',
+    hat: '#fff1d2',
+    coat: '#3e99ad',
+  },
 ]
 export function defaultPeople(id: number): Resident[] {
   if (!id) return defaults.map((p) => ({ ...p }))

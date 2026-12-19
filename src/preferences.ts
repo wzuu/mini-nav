@@ -6,6 +6,7 @@ import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
 import { lastIsland, islands } from './islands'
 
 const engines = {
+  知意: 'https://3kkk.cn/?q=',
   百度: 'https://www.baidu.com/s?wd=',
   Google: 'https://www.google.com/search?q=',
   Bing: 'https://www.bing.com/search?q=',
@@ -62,7 +63,7 @@ function defaults(): Prefs {
     uiStyle: 'classic',
     quality: 'high',
     title: defaultTitle,
-    engine: '百度',
+    engine: '知意',
     newTab: true,
     hidden: [],
     enabled: [0],
