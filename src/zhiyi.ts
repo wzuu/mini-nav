@@ -160,7 +160,7 @@ export function cardSuggestions(panel: HTMLElement, open: Open) {
           .filter((el): el is HTMLElement => !!el)
         panel.replaceChildren()
         if (cards.length) panel.append('知意卡片', ...cards)
-        if (Array.isArray(data.notes)) panel.append(data.notes.map(text).join(' '))
+        if (Array.isArray(data.notes) && data.notes.length) panel.append(data.notes.map(text).join(' '))
       } catch {
         if (!request.signal.aborted) panel.textContent = failure + '，仍可回车搜索'
       } finally {

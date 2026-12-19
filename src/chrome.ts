@@ -231,7 +231,7 @@ export function createUI(options: {
     search.hidden = true
     controls.hidden = false
     query.value = ''
-    el('#suggestions').hidden = true
+    el('#suggestions').replaceChildren()
     idleSearch()
   }
   const atlas = el('#atlas'),

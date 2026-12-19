@@ -5,7 +5,7 @@ const site = 'https://wzuu.github.io/mini-nav/'
 const api = 'https://cards.3kkk.cn/api/v1/cards'
 const query = 'RTX 5070 对比 RTX 5080'
 
-async function start(page) {
+async function start(page, enable = true) {
   // Serve the local build under the allowed origin without updating GitHub Pages.
   await page.route(site + '**', (route) => {
     const path = new URL(route.request().url()).pathname.slice('/mini-nav/'.length)
@@ -21,6 +21,12 @@ async function start(page) {
     }
   })
   await page.goto(site)
+  if (enable) {
+    await page.click('#settings')
+    await page.getByLabel('搜索建议').check()
+    await page.getByLabel('知意卡片', { exact: true }).check()
+    await page.click('#close')
+  }
   await page.click('#find')
   return page.locator('#searchbar input')
 }
@@ -81,7 +87,7 @@ test('card requests work without AbortSignal helpers and distinguish failures', 
     Object.defineProperty(AbortSignal, 'any', { value: undefined })
     Object.defineProperty(AbortSignal, 'timeout', { value: undefined })
   })
-  await page.route(api, route => {
+  await page.route(api, (route) => {
     const { q } = route.request().postDataJSON()
     if (q === '断网') return route.abort()
     if (q === '限流') return route.fulfill({ status: 429 })
@@ -124,8 +130,8 @@ if (process.env.ZHIYI_LIVE) {
       if (q === query) {
         await expect(panel.locator('article')).toHaveCount(3)
         await expect(panel.locator('table')).toContainText('16 GB GDDR7')
-        await page.locator('#suggestions').screenshot({ path: 'output/zhiyi.png' })
-        await page.setViewportSize({ width: 375, height: 730 })
+        await page.locator('#search-results').screenshot({ path: 'output/zhiyi.png' })
+        await page.setViewportSize({ width: 900, height: 730 })
         expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       } else if (q === '北京天气') {
         await expect(panel).toContainText(String(data.cards[0].current.temp))
@@ -136,3 +142,113 @@ if (process.env.ZHIYI_LIVE) {
     }
   })
 }
+
+test('legacy defaults stay private and glass cards can be enabled alone', async ({ page }) => {
+  const queries = []
+  await page.setViewportSize({ width: 900, height: 740 })
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('islet.preferences'))
+      localStorage.setItem(
+        'islet.preferences',
+        JSON.stringify({ uiStyle: 'liquid', hidden: [], title: '已保存' }),
+      )
+  })
+  await page.route(api, (route) => {
+    const { q } = route.request().postDataJSON()
+    queries.push(q)
+    return route.fulfill({ json: { ok: true, cards: [{ type: 'entity', name: q }] } })
+  })
+  const input = await start(page, false)
+  await expect(page).toHaveTitle('已保存')
+  const panel = page.locator('#search-results')
+  await input.fill('github')
+  await page.waitForTimeout(900)
+  await expect(panel).toBeHidden()
+  expect(queries).toEqual([])
+  await input.press('Escape')
+  await page.click('#settings')
+  await expect(page.getByLabel('搜索建议')).not.toBeChecked()
+  await page.getByLabel('知意卡片', { exact: true }).check()
+  await page.click('#close')
+  await page.reload()
+  await page.click('#find')
+  await input.fill('github')
+  await expect(page.locator('#zhiyi article')).toHaveText('github')
+  await expect(page.locator('#suggestions')).toBeHidden()
+  await expect(panel).toHaveCSS('backdrop-filter', /blur/)
+  const bar = await page.locator('#searchbar').boundingBox()
+  const gear = await page.locator('#settings').boundingBox()
+  expect(bar.x + bar.width).toBeLessThanOrEqual(gear.x)
+  expect(queries).toEqual(['github'])
+  await input.press('Escape')
+  await page.click('#settings')
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.click('#resetPrefs')
+  await expect(page.getByLabel('搜索建议')).not.toBeChecked()
+  await expect(page.getByLabel('知意卡片', { exact: true })).not.toBeChecked()
+})
+
+test('mobile disables local and remote suggestions without overwriting desktop settings', async ({
+  page,
+}) => {
+  const queries = []
+  await page.route(api, (route) => {
+    const { q } = route.request().postDataJSON()
+    queries.push(q)
+    return route.fulfill({ json: { ok: true, cards: [{ type: 'entity', name: q }] } })
+  })
+  const input = await start(page)
+  await input.fill('github')
+  await expect(page.locator('#zhiyi article')).toHaveText('github')
+  await page.setViewportSize({ width: 375, height: 740 })
+  await expect(page.locator('#search-results')).toBeHidden()
+  await input.fill('北京天气')
+  await input.press('ArrowDown')
+  await page.waitForTimeout(900)
+  await expect(page.locator('#search-results')).toBeHidden()
+  await expect(page.locator('#suggestions .chosen')).toHaveCount(0)
+  expect(queries).toEqual(['github'])
+  await input.press('Enter')
+  expect(await page.evaluate(() => window.opened)).toBe(
+    'https://3kkk.cn/?q=' + encodeURIComponent('北京天气'),
+  )
+  await page.click('#settings')
+  await expect(page.getByLabel('搜索建议')).toBeDisabled()
+  await expect(page.getByLabel('知意卡片', { exact: true })).toBeDisabled()
+  await page.fill('#pageTitle', '手机')
+  await page.click('#close')
+  await page.reload()
+  await page.click('#find')
+  await input.fill('github')
+  await page.waitForTimeout(900)
+  await expect(page.locator('#search-results')).toBeHidden()
+  expect(queries).toEqual(['github'])
+  await page.setViewportSize({ width: 900, height: 740 })
+  await expect(page.locator('#suggestions')).toContainText('GitHub')
+  await page.waitForTimeout(900)
+  expect(queries).toEqual(['github'])
+  await input.fill('北京天气')
+  await expect(page.locator('#zhiyi article')).toHaveText('北京天气')
+})
+
+test.describe('landscape touch screens', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+  test('mobile search never requests cards, even with both desktop options on', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('islet.preferences', JSON.stringify({ hidden: [], searchDefaultsVersion: 2 }))
+    })
+    const requests = []
+    await page.route(api, (route) => {
+      requests.push(route.request().url())
+      return route.abort()
+    })
+    const input = await start(page, false)
+    await input.fill('github')
+    await page.waitForTimeout(900)
+    await expect(page.locator('#search-results')).toBeHidden()
+    expect(requests).toEqual([])
+    await input.fill('example.org')
+    await input.press('Enter')
+    expect(await page.evaluate(() => window.opened)).toBe('https://example.org/')
+  })
+})

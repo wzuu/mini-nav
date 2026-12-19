@@ -1,7 +1,7 @@
 import { cardSuggestions } from './zhiyi'
 import { islands } from './islands'
 import { jobs } from './jobs'
-import { enabledIslands } from './preferences'
+import { enabledIslands, mobileSearch } from './preferences'
 import { type Entry, allPeople, entries, historyList } from './storage'
 import { type Resident, normalize } from './bookmarks'
 let transliterate: typeof import('pinyin-pro').pinyin | undefined
@@ -26,13 +26,16 @@ export async function dictionary(refresh: () => void) {
 export function searchBookmarks(open: (url: string) => void, locate: (id: number, p: Resident) => void) {
   const input = document.querySelector<HTMLInputElement>('#searchbar input')!
   const results = document.createElement('div')
-  results.id = 'suggestions'
-  results.hidden = true
+  results.id = 'search-results'
+  const content = document.createElement('div')
+  content.className = 'search-content'
   const local = document.createElement('div')
+  local.id = 'suggestions'
   const cards = document.createElement('section')
   cards.id = 'zhiyi'
   cards.setAttribute('aria-live', 'polite')
-  results.append(local, cards)
+  content.append(local, cards)
+  results.append(content)
   const updateCards = cardSuggestions(cards, open)
   input.after(results)
   input.setAttribute('aria-controls', results.id)
@@ -51,22 +54,19 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
     Array.from(local.children).forEach((el, i) => el.classList.toggle('chosen', i === n))
     local.children[n]?.scrollIntoView({ block: 'nearest' })
   }
+  const localDisabled = () => mobileSearch.matches || local.classList.contains('suppressed')
   function suggestions() {
-    if (document.activeElement !== input) return
     index = -1
-    results.scrollTop = 0
-    updateCards('')
-    if (results.classList.contains('suppressed')) {
+    content.scrollTop = 0
+    local.replaceChildren()
+    if (localDisabled()) {
       choices = []
-      local.replaceChildren()
-      results.hidden = true
       return
     }
     const q = input.value.trim().toLowerCase()
     choices = ranked()
       .filter((x) => matches(x, q))
       .slice(0, 6)
-    local.replaceChildren()
     function row(title: string, detail: string, run: () => void) {
       const b = document.createElement('button')
       b.type = 'button'
@@ -93,19 +93,27 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
         index = -1
         input.form!.requestSubmit()
       })
-    results.hidden = !local.childElementCount
   }
   input.onfocus = () => {
     refresh()
+    if (localDisabled()) return
     void dictionary(() => {
-      if (index < 0) refresh()
+      if (index < 0 && document.activeElement === input) suggestions()
     })
   }
   let composing = false
   function refresh() {
+    if (document.activeElement !== input) return
     suggestions()
-    if (!composing && !results.hidden && document.activeElement === input) updateCards(input.value.trim())
+    updateCards(composing || mobileSearch.matches ? '' : input.value.trim())
   }
+  function preferencesChanged() {
+    // A resize or another tab changing settings must never submit the current text.
+    updateCards('')
+    if (document.activeElement === input || mobileSearch.matches) suggestions()
+  }
+  mobileSearch.addEventListener('change', preferencesChanged)
+  input.addEventListener('searchpreferences', preferencesChanged)
   input.oninput = refresh
   input.addEventListener('compositionstart', () => {
     composing = true
@@ -122,7 +130,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   })
   input.form!.addEventListener('submit', () => updateCards(''))
   input.onkeydown = (e) => {
-    if (e.isComposing || results.classList.contains('suppressed')) return
+    if (e.isComposing || localDisabled()) return
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault()
       const n = local.childElementCount
@@ -133,7 +141,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
     }
   }
   function submit() {
-    if (results.classList.contains('suppressed') || !choices[index]) return false
+    if (localDisabled() || !choices[index]) return false
     open(choices[index].p.url)
     return true
   }

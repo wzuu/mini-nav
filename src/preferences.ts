@@ -14,6 +14,7 @@ const engines = {
   搜狗: 'https://www.sogou.com/web?query=',
   '360搜索': 'https://www.so.com/s?q=',
 }
+export const mobileSearch = matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)')
 const visibility = {
   general: [['#suggestions', '搜索建议'], ['#zhiyi', '知意卡片']],
   display: [
@@ -65,7 +66,7 @@ function defaults(): Prefs {
     title: defaultTitle,
     engine: '知意',
     newTab: true,
-    hidden: [],
+    hidden: ['#suggestions', '#zhiyi'],
     enabled: [0],
   }
 }
@@ -81,7 +82,10 @@ function read() {
     if (typeof saved?.title === 'string' && saved.title !== '一平方公里的王国') p.title = saved.title
     if (saved && Object.hasOwn(engines, saved.engine)) p.engine = saved.engine
     if (typeof saved?.newTab === 'boolean') p.newTab = saved.newTab
-    if (Array.isArray(saved?.hidden)) p.hidden = saved.hidden
+    if (Array.isArray(saved?.hidden)) {
+      // Older versions enabled both by omission, even when only the title was saved.
+      p.hidden = saved.searchDefaultsVersion === 2 ? saved.hidden : [...new Set([...saved.hidden, ...p.hidden])]
+    }
     if (localStorage.getItem('islet.labels') === 'off') p.hidden.push('#labels')
   } catch {}
   return p
@@ -112,6 +116,18 @@ export function preferences(
   setQuality: (quality: Quality) => void,
 ) {
   const main = document.querySelector<HTMLElement>('#ui')!
+  function updateSearchSettings() {
+    const hint = document.querySelector('#preferences #suggestionHint')
+    if (!hint) return
+    hint.textContent = mobileSearch.matches
+      ? '手机端已禁用搜索建议和知意卡片。开关显示桌面端设置。'
+      : '两项可独立开启。网页版选用知意并开启卡片后，输入暂停时会将关键词发送至知意。'
+    for (const [id] of visibility.general) {
+      const control = document.querySelector<HTMLInputElement>(`#preferences input[value="${id}"]`)!
+      control.disabled = mobileSearch.matches
+    }
+  }
+  mobileSearch.addEventListener('change', updateSearchSettings)
   function apply() {
     main.dataset.labelStyle = prefs.labelStyle
     if (document.documentElement.dataset.uiStyle !== prefs.uiStyle)
@@ -146,11 +162,16 @@ export function preferences(
   apply()
   window.addEventListener('storage', (e) => {
     if (e.key === key || e.key === 'islet.labels') {
-      const previous = prefs.enabled
+      const previous = prefs
       prefs = read()
       apply()
+      if (
+        previous.engine !== prefs.engine ||
+        visibility.general.some(([id]) => previous.hidden.includes(id) !== prefs.hidden.includes(id))
+      )
+        main.querySelector('#searchbar input')!.dispatchEvent(new Event('searchpreferences'))
       refreshPreferences()
-      if (previous.join() !== prefs.enabled.join()) refreshIslands()
+      if (previous.enabled.join() !== prefs.enabled.join()) refreshIslands()
     }
   })
   window.addEventListener('studio-sync', () => {
@@ -188,7 +209,7 @@ export function preferences(
       .join('')}</select></span></label>
     </div>
     ${switches('general')}
-    <small>网页版使用知意搜索时，开启卡片会在输入暂停后将关键词发送至知意。</small>
+    <small id="suggestionHint"></small>
    </div>
    <div class="fields" role="tabpanel" id="panel1" aria-labelledby="tab1" hidden>
     <fieldset><legend>我的小岛</legend>
@@ -261,6 +282,7 @@ export function preferences(
       checks.forEach((c) => (c.checked = !p.hidden.includes(c.value)))
     }
     fill(prefs)
+    updateSearchSettings()
     const status = form.querySelector<HTMLElement>('[role=status]')!
     performanceOptions(form.querySelector<HTMLElement>('#performanceOptions')!, status)
     bindTabs(form)
@@ -312,7 +334,7 @@ export function preferences(
         localStorage.setItem('islet.labels', main.dataset.labels!)
         localStorage.setItem(
           key,
-          JSON.stringify({ ...prefs, hidden: prefs.hidden.filter((v) => v !== '#labels') }),
+          JSON.stringify({ ...prefs, searchDefaultsVersion: 2, hidden: prefs.hidden.filter((v) => v !== '#labels') }),
         )
         status.textContent = '已自动保存'
       } catch {
@@ -339,7 +361,7 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
     return {
       format: 'islet-v1',
       studio,
-      prefs,
+      prefs: { ...prefs, searchDefaultsVersion: 2 },
       island: lastIsland(prefs.enabled),
       people: islands.map((_, i) => readPeople(i)),
       climate: JSON.parse(localStorage.getItem('islet.climate') || 'null'),

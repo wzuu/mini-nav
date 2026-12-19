@@ -8,18 +8,29 @@
   background: #145a63;
   color: white;
 }
-#suggestions {
+#search-results {
   position: absolute;
   bottom: calc(100% + 9px);
   left: 0;
   width: 100%;
-  padding: 7px;
+  overflow: hidden;
   border-radius: 20px;
   background: #fbfffaf7;
   box-shadow: 0 10px 28px #103c5524;
+  color: #163e50;
+}
+#search-results:not(:has(:is(#suggestions, #zhiyi):not(.suppressed):not(:empty))) {
+  display: none;
+}
+.search-content {
+  padding: 7px;
   max-height: min(49dvh, 355px);
   overflow: auto;
-  color: #163e50;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.search-content::-webkit-scrollbar {
+  display: none;
 }
 #ui #suggestions button {
   display: flex;
@@ -279,10 +290,13 @@ summary {
   opacity: 0.55;
 }
 
+#suggestions:not(:empty):not(.suppressed) + #zhiyi:not(:empty) {
+  border-top: 1px solid #d1e6df;
+  padding-top: 10px;
+}
 #zhiyi:not(:empty) {
   margin: 4px 3px;
-  padding: 10px 5px 2px;
-  border-top: 1px solid #d1e6df;
+  padding: 2px 5px;
   font-size: 12px;
   line-height: 1.55;
   color: #426a70;

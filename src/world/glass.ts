@@ -14,6 +14,7 @@ const ids = [
   'clock',
   'controls',
   'searchbar',
+  'search-results',
   'theme',
   'sound',
   'hide',
@@ -27,11 +28,12 @@ const ids = [
 // Original Liquid Glass engine, with the rendered island as its backdrop instead of a DOM snapshot.
 function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElement, signal: AbortSignal) {
   const clock = host.id === 'clock'
-  const panel = clock || host.matches('#arrival,#nextBoat,#tip')
+  const searchResults = host.id === 'search-results'
+  const panel = clock || searchResults || host.matches('#arrival,#nextBoat,#tip')
   const canvas = document.createElement('canvas')
   canvas.className = 'optics'
   canvas.setAttribute('aria-hidden', 'true')
-  if (panel) {
+  if (panel && !searchResults) {
     const pin = () => {
       canvas.style.translate = '0 ' + host.scrollTop + 'px'
     }
@@ -107,7 +109,7 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
       const hy = (h / 2) * (1 + press.x * 0.08) + vertical.x * size * 0.08
       const radius = panel ? parseFloat(getComputedStyle(host).borderTopLeftRadius) : Math.min(hx, hy)
       const unit = size / 120
-      const dark = (!panel || clock) && document.getElementById('ui')!.dataset.period === 'night'
+      const dark = (!panel || clock || searchResults) && document.getElementById('ui')!.dataset.period === 'night'
       const color: Rgb = dark ? [0.08, 0.13, 0.19] : [1, 1, 1]
       const surface: Rgb = dark ? [0.09, 0.24, 0.34] : [0.51, 0.81, 0.88]
       const paint = (ctx: CanvasRenderingContext2D, reach = 0) => {
