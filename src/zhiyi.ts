@@ -1,7 +1,7 @@
 import { normalize } from './bookmarks'
 import { usesZhiyi } from './preferences'
 
-const endpoint = 'https://mini-nav-cards.wzuu.workers.dev/api/v1/cards'
+const endpoint = 'https://cards.3kkk.cn/api/v1/cards'
 type Fields = Record<string, unknown>
 type Open = (url: string) => void
 const field = (x: unknown): Fields => (x && typeof x === 'object' ? (x as Fields) : {})
@@ -129,6 +129,12 @@ export function cardSuggestions(panel: HTMLElement, open: Open) {
     controller = request
     timer = window.setTimeout(async () => {
       panel.textContent = '正在查询知意卡片'
+      const timeout = window.setTimeout(() => {
+        if (controller !== request) return
+        request.abort()
+        panel.textContent = '知意查询超时，仍可回车搜索'
+      }, 28000)
+      let failure = '无法连接知意卡片服务'
       try {
         const response = await fetch(endpoint, {
           method: 'POST',
@@ -136,9 +142,15 @@ export function cardSuggestions(panel: HTMLElement, open: Open) {
           body: JSON.stringify({ q }),
           credentials: 'omit',
           referrerPolicy: 'no-referrer',
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(28000)]),
+          signal: request.signal,
         })
-        if (!response.ok) throw new Error()
+        if (request.signal.aborted) return
+        if (!response.ok) {
+          const message = response.status === 429 ? '知意查询过于频繁，请稍后重试' : '知意卡片服务异常'
+          panel.textContent = message + '（' + response.status + '），仍可回车搜索'
+          return
+        }
+        failure = '知意卡片数据异常'
         const data = await response.json()
         if (request.signal.aborted) return
         if (!data?.ok || !Array.isArray(data.cards)) throw new Error()
@@ -150,7 +162,9 @@ export function cardSuggestions(panel: HTMLElement, open: Open) {
         if (cards.length) panel.append('知意卡片', ...cards)
         if (Array.isArray(data.notes)) panel.append(data.notes.map(text).join(' '))
       } catch {
-        if (!request.signal.aborted) panel.textContent = '知意卡片暂不可用，仍可回车搜索'
+        if (!request.signal.aborted) panel.textContent = failure + '，仍可回车搜索'
+      } finally {
+        clearTimeout(timeout)
       }
     }, 650)
   }

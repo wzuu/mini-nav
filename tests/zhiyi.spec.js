@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { resolve } from 'node:path'
 
 const site = 'https://wzuu.github.io/mini-nav/'
-const api = 'https://mini-nav-cards.wzuu.workers.dev/api/v1/cards'
+const api = 'https://cards.3kkk.cn/api/v1/cards'
 const query = 'RTX 5070 对比 RTX 5080'
 
 async function start(page) {
@@ -74,6 +74,32 @@ test('card suggestions respect input, preferences and local navigation', async (
   await input.fill('北京天气')
   await page.waitForTimeout(850)
   expect(queries).toEqual(['github', '失败'])
+})
+
+test('card requests work without AbortSignal helpers and distinguish failures', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(AbortSignal, 'any', { value: undefined })
+    Object.defineProperty(AbortSignal, 'timeout', { value: undefined })
+  })
+  await page.route(api, route => {
+    const { q } = route.request().postDataJSON()
+    if (q === '断网') return route.abort()
+    if (q === '限流') return route.fulfill({ status: 429 })
+    if (q === '错误') return route.fulfill({ status: 502 })
+    if (q === '异常') return route.fulfill({ json: {} })
+    return route.fulfill({ json: { ok: true, cards: [{ type: 'entity', name: q }] } })
+  })
+  const input = await start(page)
+  for (const [q, expected] of [
+    ['北京天气', '北京天气'],
+    ['断网', '无法连接'],
+    ['限流', '429'],
+    ['错误', '502'],
+    ['异常', '数据异常'],
+  ]) {
+    await input.fill(q)
+    await expect(page.locator('#zhiyi')).toContainText(expected)
+  }
 })
 
 if (process.env.ZHIYI_LIVE) {

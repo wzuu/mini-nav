@@ -129,7 +129,7 @@ npm run preview
 
 ## 知意中转服务
 
-Cloudflare Worker `mini-nav-cards` 独立于 Pages 发布。通过 Workers Scripts API 上传 `worker/cards.mjs` 和 `worker/metadata.json`，仅在 Worker Secret 中设置 `ZHIYI_KEY`。更新时保留已有 Secret。前端仅调用 `https://mini-nav-cards.wzuu.workers.dev/api/v1/cards`，请求体只有 q。中转固定上游地址和域名，拒绝重定向，按 IP 在各节点配置每分钟 20 次限流。Origin 检查限制浏览器来源，无法验证非浏览器客户端身份，其他同源 Pages 项目也能调用。
+Cloudflare Worker `mini-nav-cards` 独立于 Pages 发布。通过 Workers Scripts API 上传 `worker/cards.mjs` 和 `worker/metadata.json`，仅在 Worker Secret 中设置 `ZHIYI_KEY`。更新时保留已有 Secret。前端仅调用 `https://cards.3kkk.cn/api/v1/cards`，请求体只有 q。中转固定上游地址和域名，拒绝重定向，按 IP 在各节点配置每分钟 20 次限流。Origin 检查限制浏览器来源，无法验证非浏览器客户端身份，其他同源 Pages 项目也能调用。
 
 构建后运行 `ZHIYI_LIVE=1 npx playwright test tests/zhiyi.spec.js` 可在授权来源下加载本地构建，连接真实 Worker 和知意服务。普通测试使用模拟响应。
 

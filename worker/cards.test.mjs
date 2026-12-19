@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import worker from './cards.mjs'
 
 const origin = 'https://wzuu.github.io'
-const url = 'https://mini-nav-cards.wzuu.workers.dev/api/v1/cards'
+const url = 'https://cards.3kkk.cn/api/v1/cards'
 const env = { ZHIYI_KEY: 'test-only', LIMIT: { limit: async () => ({ success: true }) } }
 function post(body, options = {}) {
   return new Request(url, {
