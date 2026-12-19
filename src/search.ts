@@ -27,15 +27,13 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   const input = document.querySelector<HTMLInputElement>('#searchbar input')!
   const results = document.createElement('div')
   results.id = 'search-results'
-  const content = document.createElement('div')
-  content.className = 'search-content'
   const local = document.createElement('div')
   local.id = 'suggestions'
   const cards = document.createElement('section')
   cards.id = 'zhiyi'
+  cards.setAttribute('aria-label', '知意卡片结果')
   cards.setAttribute('aria-live', 'polite')
-  content.append(local, cards)
-  results.append(content)
+  results.append(local, cards)
   const updateCards = cardSuggestions(cards, open)
   input.after(results)
   input.setAttribute('aria-controls', results.id)
@@ -57,7 +55,7 @@ export function searchBookmarks(open: (url: string) => void, locate: (id: number
   const localDisabled = () => mobileSearch.matches || local.classList.contains('suppressed')
   function suggestions() {
     index = -1
-    content.scrollTop = 0
+    results.scrollTop = 0
     local.replaceChildren()
     if (localDisabled()) {
       choices = []

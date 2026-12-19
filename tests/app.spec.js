@@ -204,7 +204,7 @@ test('liquid UI and fixed positions', async ({ page: p }) => {
   await p.click('#close')
   await p.click('#find')
   await p.fill('[name=query]', 'github')
-  await expect(p.locator('#search-results[data-lens] > .optics')).toBeVisible()
+  await expect(p.locator('#suggestions button[data-lens] > .optics').first()).toBeVisible()
   await p.screenshot({ path: 'test-results/search.png' })
 })
 test('settings, keyboard search and bulk actions', async ({ page: p }) => {

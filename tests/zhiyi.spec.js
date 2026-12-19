@@ -5,12 +5,16 @@ const site = 'https://wzuu.github.io/mini-nav/'
 const api = 'https://cards.3kkk.cn/api/v1/cards'
 const query = 'RTX 5070 对比 RTX 5080'
 
-async function start(page, enable = true) {
+async function serveBuild(page) {
   // Serve the local build under the allowed origin without updating GitHub Pages.
   await page.route(site + '**', (route) => {
     const path = new URL(route.request().url()).pathname.slice('/mini-nav/'.length)
     return route.fulfill({ path: resolve('dist', path || 'index.html') })
   })
+}
+
+async function start(page, enable = true) {
+  await serveBuild(page)
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -175,7 +179,7 @@ test('legacy defaults stay private and glass cards can be enabled alone', async 
   await input.fill('github')
   await expect(page.locator('#zhiyi article')).toHaveText('github')
   await expect(page.locator('#suggestions')).toBeHidden()
-  await expect(panel).toHaveCSS('backdrop-filter', /blur/)
+  await expect(page.locator('#zhiyi article')).toHaveCSS('backdrop-filter', /blur/)
   const bar = await page.locator('#searchbar').boundingBox()
   const gear = await page.locator('#settings').boundingBox()
   expect(bar.x + bar.width).toBeLessThanOrEqual(gear.x)
@@ -251,4 +255,73 @@ test.describe('landscape touch screens', () => {
     await input.press('Enter')
     expect(await page.evaluate(() => window.opened)).toBe('https://example.org/')
   })
+})
+
+test('liquid search draws independent lenses and releases replaced results', async ({ page }) => {
+  test.setTimeout(process.env.CI ? 240000 : 90000)
+  await serveBuild(page)
+  await page.setViewportSize({ width: 900, height: 680 })
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'islet.preferences',
+      JSON.stringify({
+        uiStyle: 'liquid',
+        quality: 'balanced',
+        searchDefaultsVersion: 2,
+        hidden: [],
+      }),
+    )
+    window.open = (url) => {
+      window.opened = url
+    }
+  })
+  await page.route(api, (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        cards: Array.from({ length: 6 }, (_, i) => ({
+          type: 'entity',
+          name: '网站 ' + i,
+          description: '网站介绍',
+          links: [{ label: '访问网站', url: 'https://example.org/' + i }],
+        })),
+      },
+    }),
+  )
+  await page.goto(site)
+  await page.click('#find')
+  const input = page.locator('#searchbar input')
+  await input.fill('github')
+  const first = page.locator('#zhiyi article').first()
+  await expect(first).toBeVisible()
+  await expect(page.locator('#search-results > canvas')).toHaveCount(0)
+  await expect(page.locator('#search-results')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  for (const selector of [
+    '#searchbar',
+    '#searchbar > button',
+    '#suggestions button',
+    '#suggestions span',
+    '#zhiyi article',
+    '#zhiyi button',
+  ]) {
+    const host = page.locator(selector).first()
+    await expect(host).toHaveAttribute('data-lens', '')
+    await expect(host.locator(':scope > canvas.optics')).toHaveCount(1)
+    await expect(host).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  }
+  await input.press('ArrowDown')
+  await expect(page.locator('#suggestions .chosen')).toContainText('GitHub')
+  const last = page.locator('#zhiyi article').last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last.locator('button[data-lens] > canvas.optics')).toBeVisible()
+  await last.getByRole('button').click()
+  expect(await page.evaluate(() => window.opened)).toBe('https://example.org/5')
+  await expect(page.locator('#search-results .optics')).toHaveCount(0)
+  await page.click('#find')
+  await input.fill('github')
+  await expect(first.locator('button[data-lens]')).toBeVisible()
+  const old = await first.elementHandle()
+  await input.fill('example.org')
+  await expect.poll(() => old.evaluate((el) => el.querySelectorAll('canvas').length)).toBe(0)
+  await expect(page.locator('#suggestions button[data-lens]')).toContainText('直接打开网址')
 })

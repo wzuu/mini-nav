@@ -14,7 +14,6 @@ const ids = [
   'clock',
   'controls',
   'searchbar',
-  'search-results',
   'theme',
   'sound',
   'hide',
@@ -26,14 +25,17 @@ const ids = [
 ]
 
 // Original Liquid Glass engine, with the rendered island as its backdrop instead of a DOM snapshot.
-function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElement, signal: AbortSignal) {
+function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElement) {
+  const events = new AbortController()
+  const { signal } = events
   const clock = host.id === 'clock'
-  const searchResults = host.id === 'search-results'
-  const panel = clock || searchResults || host.matches('#arrival,#nextBoat,#tip')
+  const card = host.matches('#zhiyi article')
+  const frostedPanel = host.matches('#arrival,#nextBoat,#tip')
+  const panel = clock || card || frostedPanel
   const canvas = document.createElement('canvas')
   canvas.className = 'optics'
   canvas.setAttribute('aria-hidden', 'true')
-  if (panel && !searchResults) {
+  if (panel && !card) {
     const pin = () => {
       canvas.style.translate = '0 ' + host.scrollTop + 'px'
     }
@@ -100,7 +102,7 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
       const w = panel ? host.clientWidth : box.width
       const h = panel ? host.clientHeight : box.height
       if (!w || !h) return null
-      const size = panel ? Math.min(h, 100) : h
+      const size = panel ? Math.min(h, card ? 56 : 100) : h
       const pad = panel ? 0 : Math.ceil(size * 0.85)
       const width = w + pad * 2,
         height = h + pad * 2
@@ -109,7 +111,7 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
       const hy = (h / 2) * (1 + press.x * 0.08) + vertical.x * size * 0.08
       const radius = panel ? parseFloat(getComputedStyle(host).borderTopLeftRadius) : Math.min(hx, hy)
       const unit = size / 120
-      const dark = (!panel || clock || searchResults) && document.getElementById('ui')!.dataset.period === 'night'
+      const dark = !frostedPanel && document.getElementById('ui')!.dataset.period === 'night'
       const color: Rgb = dark ? [0.08, 0.13, 0.19] : [1, 1, 1]
       const surface: Rgb = dark ? [0.09, 0.24, 0.34] : [0.51, 0.81, 0.88]
       const paint = (ctx: CanvasRenderingContext2D, reach = 0) => {
@@ -149,8 +151,8 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
           dispersion: 0.12,
           blurCenter: 0.35,
           blurEdge: 2.2,
-          frost: clock ? (dark ? 0.46 : 0.31) : panel ? 0.64 : dark ? 0.42 : 0.3,
-          blur: panel && !clock ? 12 : 0,
+          frost: clock ? (dark ? 0.46 : 0.31) : frostedPanel ? 0.64 : dark ? 0.42 : 0.3,
+          blur: frostedPanel ? 12 : 0,
         },
       }
     },
@@ -164,8 +166,7 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
   host.append(canvas)
   engine.add(view)
   return {
-    refresh() {
-      const visible = host.getClientRects().length > 0
+    refresh(visible = host.getClientRects().length > 0) {
       if (visible && canvas.parentNode !== host) {
         host.removeAttribute('data-lens')
         host.append(canvas)
@@ -175,9 +176,42 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
       else down = hover = false
     },
     dispose() {
+      events.abort()
       engine.remove(view)
       canvas.remove()
       view.lost()
+    },
+  }
+}
+
+// Search rows and cards are replaced as the query changes. Keep their event
+// listeners scoped to each lens and draw only the part of the list in view.
+function bindSearchGlass(engine: GlassEngine, picture: HTMLCanvasElement) {
+  const results = document.getElementById('search-results')!
+  const views = new Map<HTMLElement, ReturnType<typeof mount>>()
+  return {
+    refresh() {
+      const clip = results.getBoundingClientRect()
+      for (const [host, view] of views) {
+        if (!clip.height || !results.contains(host)) {
+          view.dispose()
+          views.delete(host)
+        }
+      }
+      if (!clip.height) return
+      const hosts = results.querySelectorAll<HTMLElement>(
+        '#suggestions button, #suggestions span, #zhiyi article, #zhiyi button',
+      )
+      for (const host of hosts) {
+        const rect = host.getBoundingClientRect()
+        const visible = rect.height > 0 && rect.top < clip.bottom && rect.bottom > clip.top
+        if (visible && !views.has(host)) views.set(host, mount(engine, host, picture))
+        views.get(host)?.refresh(visible)
+      }
+    },
+    dispose() {
+      views.forEach((view) => view.dispose())
+      views.clear()
     },
   }
 }
@@ -186,10 +220,11 @@ export function createGlass(scene: HTMLCanvasElement) {
   let session: ReturnType<typeof start> | undefined
   function start(engine: GlassEngine) {
     const ui = document.getElementById('ui')!
-    const abort = new AbortController()
     const picture = document.createElement('canvas')
     const ctx = picture.getContext('2d', { alpha: false })!
-    const views = ids.map((id) => mount(engine, document.getElementById(id)!, picture, abort.signal))
+    const views = ids.map((id) => mount(engine, document.getElementById(id)!, picture))
+    views.push(mount(engine, ui.querySelector<HTMLElement>('#searchbar > button')!, picture))
+    const search = bindSearchGlass(engine, picture)
     const controls = bindGlassControls(engine, ui, picture)
     document.documentElement.dataset.refraction = 'on'
     let last = -Infinity
@@ -210,12 +245,13 @@ export function createGlass(scene: HTMLCanvasElement) {
         }
         ctx.drawImage(scene, 0, 0, w, h)
         views.forEach((v) => v.refresh())
+        search.refresh()
         controls.refresh()
         engine.wake()
       },
       dispose() {
+        search.dispose()
         controls.dispose()
-        abort.abort()
         views.forEach((v) => v.dispose())
         delete document.documentElement.dataset.refraction
       },
