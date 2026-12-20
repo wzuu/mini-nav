@@ -1,5 +1,5 @@
 import { normalize } from './bookmarks'
-import { usesZhiyi } from './preferences'
+import { Check, Plus, createElement } from 'lucide'
 
 const endpoint = 'https://cards.3kkk.cn/api/v1/cards'
 type Fields = Record<string, unknown>
@@ -9,7 +9,9 @@ const list = (x: unknown): Fields[] => (Array.isArray(x) ? x.map(field) : [])
 const text = (x: unknown) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')
 const first = (...values: unknown[]) => values.map(text).find(Boolean) || ''
 
-function render(card: Fields, open: Open, q: string) {
+export type AddResident = (name: string, url: string) => boolean
+
+function render(card: Fields, open: Open, q: string, add: AddResident) {
   const article = document.createElement('article')
   function line(tag: string, value: string) {
     if (!value) return
@@ -80,7 +82,7 @@ function render(card: Fields, open: Open, q: string) {
   if (specs.length) line('p', specs.map((s) => text(s.label) + ' ' + text(s.value)).join(' / '))
   const links = document.createElement('footer')
   const seen = new Set<string>()
-  function link(label: string, raw: unknown) {
+  function link(label: string, raw: unknown, name = label) {
     const url = text(raw)
     if (!label || !/^https?:\/\//i.test(url) || !normalize(url) || seen.has(url)) return
     seen.add(url)
@@ -88,11 +90,31 @@ function render(card: Fields, open: Open, q: string) {
     button.type = 'button'
     button.textContent = label
     button.onclick = () => open(url)
-    links.append(button)
+    const pair = document.createElement('span')
+    pair.className = 'card-link'
+    const save = document.createElement('button')
+    save.type = 'button'
+    save.className = 'add-resident'
+    const state = (saved: boolean) => {
+      const icon = createElement(saved ? Check : Plus)
+      icon.setAttribute('width', '16')
+      icon.setAttribute('height', '16')
+      icon.setAttribute('aria-hidden', 'true')
+      save.replaceChildren(icon)
+      save.title = (saved ? '已在当前小岛' : '添加为村民') + ' · ' + name
+      save.setAttribute('aria-label', save.title)
+      save.disabled = saved
+    }
+    state(false)
+    save.onclick = () => {
+      if (add(name, url)) state(true)
+    }
+    pair.append(button, save)
+    links.append(pair)
   }
   const primary = field(card.primary)
-  link(first(primary.label, '打开网站'), primary.url ?? card.url)
-  if (card.type === 'tool') link('打开工具', 'https://3kkk.cn/?q=' + encodeURIComponent(q))
+  link(first(primary.label, '打开网站'), primary.url ?? card.url, title || text(primary.label))
+  if (card.type === 'tool') link('打开工具', 'https://3kkk.cn/?q=' + encodeURIComponent(q), title)
   for (const item of list(card.items).slice(0, 3))
     link(first(item.title, item.name), item.page ?? item.url ?? item.trackUrl)
   for (const item of list(card.citations ?? card.links).slice(0, 3))
@@ -100,7 +122,7 @@ function render(card: Fields, open: Open, q: string) {
   const source = field(card.source)
   if (source.name && !seen.has(text(source.url))) {
     const count = seen.size
-    link('来源 ' + text(source.name), source.url)
+    link('来源 ' + text(source.name), source.url, text(source.name))
     if (seen.size === count) line('aside', text(source.name))
   }
   article.append(links)
@@ -108,27 +130,17 @@ function render(card: Fields, open: Open, q: string) {
   return article
 }
 
-export function cardSuggestions(panel: HTMLElement, open: Open) {
+export function cardSuggestions(panel: HTMLElement, open: Open, add: AddResident) {
   let timer = 0
   let controller: AbortController | undefined
   return (q: string) => {
     clearTimeout(timer)
     controller?.abort()
     panel.replaceChildren()
-    if (
-      location.origin !== 'https://wzuu.github.io' ||
-      !usesZhiyi() ||
-      panel.classList.contains('suppressed') ||
-      q.length < 2 ||
-      q.length > 160 ||
-      normalize(q) ||
-      /^(?:[a-z]+:\/\/|www\.)|@/i.test(q)
-    )
-      return
+    if (panel.classList.contains('suppressed') || q.length < 2) return
     const request = new AbortController()
     controller = request
     timer = window.setTimeout(async () => {
-      panel.textContent = '正在查询知意卡片'
       const timeout = window.setTimeout(() => {
         if (controller !== request) return
         request.abort()
@@ -155,12 +167,12 @@ export function cardSuggestions(panel: HTMLElement, open: Open) {
         if (request.signal.aborted) return
         if (!data?.ok || !Array.isArray(data.cards)) throw new Error()
         const cards = list(data.cards)
+          .filter((card) => card.type !== 'web')
           .slice(0, 6)
-          .map((card) => render(card, open, q))
+          .map((card) => render(card, open, q, add))
           .filter((el): el is HTMLElement => !!el)
         panel.replaceChildren()
         if (cards.length) panel.append(...cards)
-        if (Array.isArray(data.notes) && data.notes.length) panel.append(data.notes.map(text).join(' '))
       } catch {
         if (!request.signal.aborted) panel.textContent = failure + '，仍可回车搜索'
       } finally {

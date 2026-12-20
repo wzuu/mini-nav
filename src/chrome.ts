@@ -1,5 +1,6 @@
 import { clearWidgets, enhancePanel } from './widget-host'
 import { studio } from './studio'
+import { bindSearch } from './search'
 import { tools } from './library'
 import { islands } from './islands'
 import {
@@ -7,7 +8,6 @@ import {
   adjacentIsland,
   enabledIslands,
   preferences,
-  searchURL,
   type Quality,
 } from './preferences'
 import {
@@ -42,7 +42,7 @@ import {
   type IconNode,
 } from 'lucide'
 import { islandRoles, jobs } from './jobs'
-import { readPeople, limit, areas, palette, normalize, type Resident, type Area } from './bookmarks'
+import { readPeople, limit, areas, palette, normalize, newId, type Resident, type Area } from './bookmarks'
 import { createPortrait } from './portrait'
 import type { Theme, Period } from './world/scene'
 import { setupClimate } from './climate'
@@ -213,7 +213,7 @@ export function createUI(options: {
     tip.style.top = Math.max(58, y) + 'px'
   }
   function idleSearch() {
-    if (studio.always && !quiet && !modal.open) {
+    if (studio.always && !quiet && !modal.open && !search.contains(document.activeElement)) {
       search.hidden = false
       search.classList.add('idle')
       controls.hidden = false
@@ -231,7 +231,7 @@ export function createUI(options: {
     search.hidden = true
     controls.hidden = false
     query.value = ''
-    el('#suggestions').replaceChildren()
+    resetSearch()
     idleSearch()
   }
   const atlas = el('#atlas'),
@@ -341,17 +341,42 @@ export function createUI(options: {
     clear()
     options.locate(id, p)
   })
-  search.onsubmit = (e) => {
-    e.preventDefault()
-    if (directory.submit()) return
-    const s = query.value.trim()
-    if (!s) {
-      query.focus()
-      return
+  const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)]
+  function randomAppearance() {
+    const hat = pick(palette)
+    return {
+      role: pick(islandRoles(options.current())),
+      hat,
+      coat: pick(palette.filter((c) => c !== hat)),
     }
-    const target = normalize(s) ?? searchURL(s)
-    options.open(target)
   }
+  const resetSearch = bindSearch(query, options.open, (label, raw) => {
+    const url = normalize(raw)
+    const data = options.data()
+    if (!url || url.length > 4096) {
+      message('网址无效或过长')
+      return false
+    }
+    if (data.some(p => p.url === url)) {
+      message('当前小岛已有这个网址')
+      return true
+    }
+    if (data.length >= limit) {
+      message('当前小岛村民已满')
+      return false
+    }
+    const resident: Resident = {
+      id: newId(),
+      name: (label.trim() || new URL(url).hostname).slice(0, 48),
+      url,
+      area: pick(Object.keys(areas) as Area[]),
+      ...randomAppearance(),
+    }
+    options.change([...data, resident])
+    if (!options.data().includes(resident)) return false
+    options.tone(810)
+    return true
+  })
   document.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement && e.key !== 'Escape') return
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || modal.open) return
@@ -671,11 +696,8 @@ export function createUI(options: {
       p.coat = coat.value
       refresh()
     }
-    const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]
     el('#random').onclick = () => {
-      p.role = pick(local)
-      p.hat = pick(palette)
-      p.coat = pick(palette.filter((c) => c !== p.hat))
+      Object.assign(p, randomAppearance())
       options.tone(720)
       refresh()
     }

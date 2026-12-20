@@ -106,7 +106,6 @@ export function adjacentIsland(id: number, direction: number) {
   return ids[(ids.indexOf(id) + direction + ids.length) % ids.length]
 }
 export const useNewTab = () => prefs.newTab
-export const usesZhiyi = () => prefs.engine === '知意'
 export const searchURL = (s: string) => engines[prefs.engine] + encodeURIComponent(s)
 export function preferences(
   dialog: (title: string, body: string) => void,
@@ -121,7 +120,7 @@ export function preferences(
     if (!hint) return
     hint.textContent = mobileSearch.matches
       ? '手机端已禁用搜索建议和知意卡片。开关显示桌面端设置。'
-      : '两项可独立开启。网页版选用知意并开启卡片后，输入暂停时会将关键词发送至知意。'
+      : '搜索建议在本机保留最近 5 次搜索。网页版输入时，开启搜索建议会向百度请求提示，开启卡片会向知意发送关键词。回车使用所选引擎。'
     for (const [id] of visibility.general) {
       const control = document.querySelector<HTMLInputElement>(`#preferences input[value="${id}"]`)!
       control.disabled = mobileSearch.matches

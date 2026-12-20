@@ -825,6 +825,7 @@ legend {
   inset: 0;
   pointer-events: none;
 }
+#ui:has(#searchbar:not([hidden], .idle)) :is(#labels, #tip),
 #ui[data-labels='off'] #labels {
   display: none;
 }

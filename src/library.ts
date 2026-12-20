@@ -12,7 +12,8 @@ import {
   type Area,
 } from './bookmarks'
 import { islands } from './islands'
-import { matches, dictionary, searchBookmarks } from './search'
+import { matches, dictionary } from './search'
+import { enabledIslands } from './preferences'
 
 import {
   type Entry,
@@ -35,7 +36,6 @@ export function tools(
   locate: (id: number, p: Resident) => void,
 ) {
   const modal = document.querySelector<HTMLDialogElement>('#modal')!
-  const submit = searchBookmarks(open, locate)
   function library() {
     dialog(
       '全岛名册',
@@ -148,6 +148,16 @@ export function tools(
         info.textContent =
           islands[island].name + ' · ' + (islands[island].areas[Object.keys(areas).indexOf(p.area)] || '码头')
         row.append(c, b, info)
+        if (!deleted && enabledIslands().includes(island)) {
+          const pin = document.createElement('button')
+          pin.type = 'button'
+          pin.textContent = '定位'
+          pin.onclick = () => {
+            modal.close()
+            locate(island, p)
+          }
+          row.append(pin)
+        }
         if (!deleted)
           for (const delta of [-1, 1]) {
             const sort = document.createElement('button')
@@ -233,7 +243,7 @@ export function tools(
         save()
       }
   }
-  return { library, submit }
+  return { library }
 }
 
 function importHTML(dialog: Dialog, current: number, refresh: () => void, back: () => void) {

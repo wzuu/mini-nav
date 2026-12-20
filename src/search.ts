@@ -1,9 +1,9 @@
-import { cardSuggestions } from './zhiyi'
+import { cardSuggestions, type AddResident } from './zhiyi'
 import { islands } from './islands'
 import { jobs } from './jobs'
-import { enabledIslands, mobileSearch } from './preferences'
-import { type Entry, allPeople, entries, historyList } from './storage'
-import { type Resident, normalize } from './bookmarks'
+import { mobileSearch, searchURL } from './preferences'
+import { type Entry, stored } from './storage'
+import { normalize } from './bookmarks'
 let transliterate: typeof import('pinyin-pro').pinyin | undefined
 const cache = new Map<string, string>()
 export function matches({ p, island }: Entry, q: string) {
@@ -23,125 +23,144 @@ export async function dictionary(refresh: () => void) {
     refresh()
   } catch {}
 }
-export function searchBookmarks(open: (url: string) => void, locate: (id: number, p: Resident) => void) {
-  const input = document.querySelector<HTMLInputElement>('#searchbar input')!
+
+const recentKey = 'islet.searchHistory'
+function recentSearches(): string[] {
+  const history = stored<unknown>(recentKey, [])
+  return Array.isArray(history) ? history.filter((q) => typeof q === 'string' && q.trim()).slice(0, 5) : []
+}
+
+export function bindSearch(input: HTMLInputElement, open: (url: string) => void, add: AddResident) {
   const results = document.createElement('div')
   results.id = 'search-results'
-  const local = document.createElement('div')
-  local.id = 'suggestions'
+  const words = document.createElement('div')
+  words.id = 'suggestions'
   const cards = document.createElement('section')
   cards.id = 'zhiyi'
   cards.setAttribute('aria-label', '知意卡片结果')
   cards.setAttribute('aria-live', 'polite')
-  results.append(local, cards)
-  const updateCards = cardSuggestions(cards, open)
+  results.append(words, cards)
+  const updateCards = cardSuggestions(cards, open, add)
   input.after(results)
   input.setAttribute('aria-controls', results.id)
-  let choices: Entry[] = [],
+  const enabled = () => !mobileSearch.matches && !words.classList.contains('suppressed')
+  let choices: string[] = []
+  let index = -1
+  let composing = false
+  let timer = 0
+  let request: AbortController | undefined
+
+  function reset() {
+    clearTimeout(timer)
+    request?.abort()
+    updateCards('')
     index = -1
-  function ranked() {
-    const recent = historyList()
-    const rank = (p: Resident) =>
-      (p.favorite ? 100 : 0) + (recent.includes(p.url) ? recent.length - recent.indexOf(p.url) : 0)
-    return entries(allPeople())
-      .filter((x) => enabledIslands().includes(x.island))
-      .sort((a, b) => rank(b.p) - rank(a.p))
-  }
-  function select(n: number) {
-    index = n
-    Array.from(local.children).forEach((el, i) => el.classList.toggle('chosen', i === n))
-    local.children[n]?.scrollIntoView({ block: 'nearest' })
-  }
-  const localDisabled = () => mobileSearch.matches || local.classList.contains('suppressed')
-  function suggestions() {
-    index = -1
+    choices = []
+    words.replaceChildren()
     results.scrollTop = 0
-    local.replaceChildren()
-    if (localDisabled()) {
-      choices = []
+  }
+
+  function run(q: string) {
+    if (enabled()) {
+      try {
+        localStorage.setItem(recentKey, JSON.stringify([q, ...recentSearches()].slice(0, 5)))
+      } catch {}
+    }
+    reset()
+    open(searchURL(q))
+  }
+
+  function show(items: string[], label: string) {
+    choices = items
+    for (const value of items) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = value
+      const source = document.createElement('small')
+      source.textContent = label
+      button.append(source)
+      button.onclick = () => run(value)
+      words.append(button)
+    }
+  }
+
+  function refresh() {
+    reset()
+    if (composing || mobileSearch.matches || document.activeElement !== input) return
+    const q = input.value.trim()
+    if (!q) {
+      if (enabled()) show(recentSearches(), '最近搜索')
       return
     }
-    const q = input.value.trim().toLowerCase()
-    choices = ranked()
-      .filter((x) => matches(x, q))
-      .slice(0, 6)
-    function row(title: string, detail: string, run: () => void) {
-      const b = document.createElement('button')
-      b.type = 'button'
-      b.textContent = title
-      const small = document.createElement('small')
-      small.textContent = detail
-      b.append(small)
-      b.onclick = run
-      local.append(b)
-      return b
-    }
-    for (const { p, island } of choices) {
-      const b = row(p.name, islands[island].name + ' · ' + new URL(p.url).hostname, () => open(p.url))
-      const pin = document.createElement('span')
-      pin.textContent = '定位'
-      pin.onclick = (e) => {
-        e.stopPropagation()
-        locate(island, p)
+    if (
+      location.origin !== 'https://wzuu.github.io' ||
+      q.length > 160 ||
+      normalize(q) ||
+      /^(?:[a-z]+:\/\/|www\.)|@/i.test(q)
+    )
+      return
+    updateCards(q)
+    if (!enabled()) return
+    const controller = new AbortController()
+    request = controller
+    timer = window.setTimeout(async () => {
+      const timeout = window.setTimeout(() => controller.abort(), 5000)
+      try {
+        const response = await fetch('https://cards.3kkk.cn/api/v1/suggest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ q }),
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          signal: controller.signal,
+        })
+        if (!response.ok) return
+        const data = await response.json()
+        if (!controller.signal.aborted && enabled() && Array.isArray(data.words))
+          show(data.words.filter((s: unknown) => typeof s === 'string' && s.trim()).slice(0, 5), '百度提示')
+      } catch {
+        // Suggestions are optional. Keep the selected engine available.
+      } finally {
+        clearTimeout(timeout)
       }
-      b.append(pin)
-    }
-    if (q)
-      row(normalize(q) ? '直接打开网址' : '搜索网络', input.value, () => {
-        index = -1
-        input.form!.requestSubmit()
-      })
+    }, 300)
   }
-  input.onfocus = () => {
-    refresh()
-    if (localDisabled()) return
-    void dictionary(() => {
-      if (index < 0 && document.activeElement === input) suggestions()
-    })
-  }
-  let composing = false
-  function refresh() {
-    if (document.activeElement !== input) return
-    suggestions()
-    updateCards(composing || mobileSearch.matches ? '' : input.value.trim())
-  }
-  function preferencesChanged() {
-    // A resize or another tab changing settings must never submit the current text.
-    updateCards('')
-    if (document.activeElement === input || mobileSearch.matches) suggestions()
-  }
-  mobileSearch.addEventListener('change', preferencesChanged)
-  input.addEventListener('searchpreferences', preferencesChanged)
+
+  mobileSearch.addEventListener('change', reset)
+  input.addEventListener('searchpreferences', reset)
+  input.onfocus = refresh
   input.oninput = refresh
   input.addEventListener('compositionstart', () => {
     composing = true
-    updateCards('')
+    reset()
   })
   input.addEventListener('compositionend', () => {
     composing = false
     refresh()
   })
-  input.form!.addEventListener('focusout', () => {
-    queueMicrotask(() => {
-      if (!input.form!.contains(document.activeElement)) updateCards('')
-    })
-  })
-  input.form!.addEventListener('submit', () => updateCards(''))
   input.onkeydown = (e) => {
-    if (e.isComposing || localDisabled()) return
-    if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
-      e.preventDefault()
-      const n = local.childElementCount
-      if (n)
-        select(
-          index < 0 ? (e.key === 'ArrowUp' ? n - 1 : 0) : (index + (e.key === 'ArrowUp' ? -1 : 1) + n) % n,
-        )
-    }
+    if (e.isComposing || !choices.length || !enabled()) return
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    const n = choices.length
+    const step = e.key === 'ArrowUp' ? -1 : 1
+    index = index < 0 ? (step < 0 ? n - 1 : 0) : (index + step + n) % n
+    Array.from(words.children).forEach((el, i) => el.classList.toggle('chosen', i === index))
+    words.children[index]?.scrollIntoView({ block: 'nearest' })
   }
-  function submit() {
-    if (localDisabled() || !choices[index]) return false
-    open(choices[index].p.url)
-    return true
+  input.form!.onsubmit = (e) => {
+    e.preventDefault()
+    if (composing) return
+    if (enabled() && choices[index]) return run(choices[index])
+    const q = input.value.trim()
+    if (!q) return input.focus()
+    const url = normalize(q)
+    if (!url) return run(q)
+    reset()
+    open(url)
   }
-  return submit
+  return () => {
+    composing = false
+    reset()
+  }
 }

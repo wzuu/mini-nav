@@ -200,7 +200,7 @@ function bindSearchGlass(engine: GlassEngine, picture: HTMLCanvasElement) {
       }
       if (!clip.height) return
       const hosts = results.querySelectorAll<HTMLElement>(
-        '#suggestions button, #suggestions span, #zhiyi article, #zhiyi button',
+        '#suggestions button, #zhiyi article, #zhiyi button',
       )
       for (const host of hosts) {
         const rect = host.getBoundingClientRect()

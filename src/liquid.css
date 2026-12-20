@@ -346,7 +346,7 @@
   color: white;
   text-shadow: 0 1px 3px #102e45bd, 0 0 5px #102e4570;
 }
-[data-ui-style=liquid] #search-results :is(small, #zhiyi, #zhiyi strong, #suggestions span) {
+[data-ui-style=liquid] #search-results :is(small, #zhiyi, #zhiyi strong) {
   color: inherit;
 }
 [data-ui-style=liquid] #ui #search-results #zhiyi:not(:empty) {
@@ -357,10 +357,9 @@
 [data-ui-style=liquid] #search-results #zhiyi tr:nth-child(odd) { background: #ffffff12; }
 [data-ui-style=liquid] #search-results #zhiyi article { border-radius: 20px; padding: 14px 16px; }
 [data-ui-style=liquid] #search-results #suggestions button + button { margin-top: 6px; }
-[data-ui-style=liquid] #search-results #suggestions span { padding: 4px 10px; font-size: 12px; }
 [data-ui-style=liquid] #ui #search-results #suggestions button { padding: 7px 8px 7px 15px; }
 [data-ui-style=liquid] #ui #search-results #zhiyi button { padding: 7px 12px; }
-[data-ui-style=liquid] #ui #searchbar :is(button, #suggestions span, #zhiyi article) {
+[data-ui-style=liquid] #ui #searchbar :is(button, #zhiyi article) {
   position: relative;
   isolation: isolate;
   color: inherit;
@@ -369,12 +368,12 @@
   backdrop-filter: var(--frost);
   box-shadow: var(--rim);
 }
-[data-ui-style=liquid] #ui #searchbar :is(button, #suggestions span) {
+[data-ui-style=liquid] #ui #searchbar button {
   border-radius: 999px;
   overflow: clip;
   transform: none;
 }
-[data-ui-style=liquid] #ui #searchbar :is(button, #suggestions span, #zhiyi article)[data-lens] {
+[data-ui-style=liquid] #ui #searchbar :is(button, #zhiyi article)[data-lens] {
   background: transparent;
   backdrop-filter: none;
   box-shadow: none;

@@ -60,3 +60,36 @@ test('does not expose upstream error details or redirects', async (t) => {
   assert.equal(result.headers.get('Location'), null)
   assert.doesNotMatch(await result.text(), /private/)
 })
+
+test('Baidu only receives the query with no credentials and has a separate quota', async (t) => {
+  const upstream = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      g: ['北京', '北京天气', '北京天气', null, '北京旅游', '北京大学', '北京地图', '北京时间', '北京站'].map(
+        (q) => ({ q }),
+      ),
+    }),
+  )
+  const request = new Request(new URL('suggest', url), post({ q: '北京' }))
+  const response = await worker.fetch(request, { SUGGEST_LIMIT: env.LIMIT })
+  assert.deepEqual((await response.json()).words, [
+    '北京天气',
+    '北京旅游',
+    '北京大学',
+    '北京地图',
+    '北京时间',
+  ])
+  const [target, init] = upstream.mock.calls[0].arguments
+  assert.equal(target.origin, 'https://www.baidu.com')
+  assert.equal(target.searchParams.get('wd'), '北京')
+  assert.equal(init.headers, undefined)
+  assert.equal(init.redirect, 'manual')
+})
+
+test('omits web results without dropping cards that contain links', async (t) => {
+  const entity = { type: 'entity', links: [{ label: '官网', url: 'https://example.org' }] }
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ ok: true, cards: [{ type: 'web' }, entity], notes: ['网页结果来自 Bing 网页搜索'] }),
+  )
+  const result = await worker.fetch(post({ q: 'test' }), env)
+  assert.deepEqual(await result.json(), { ok: true, cards: [entity], notes: [] })
+})
