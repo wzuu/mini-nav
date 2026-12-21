@@ -178,10 +178,12 @@ function fence(b: Batch, nodes: Point[], height = 0.46) {
   }
 }
 function wheat() {
-  const b = new Batch(),
-    stems = new Batch()
+  const b = new Batch()
   const head = new T.CylinderGeometry(0.54, 0.91, 1, 5, 1, false)
   const stalk = new T.CylinderGeometry(0.92, 1, 1, 4, 1, true)
+  const lower = new T.InstancedMesh(stalk, new T.MeshStandardMaterial({ roughness: 0.92 }), 32 * 18)
+  lower.receiveShadow = true
+  const stem = new T.Object3D()
   const gold = ['#ffbd12', '#ffce21', '#ffde40', '#ffa811', '#ffce18', '#ffdb34']
   const barley = ['#dd840c', '#f09a0a', '#f7a912']
   for (let j = 0; j < 18; j++) {
@@ -194,13 +196,18 @@ function wheat() {
         y = ground(x, z)
       const a = 0.132 * rand() - 0.06,
         l = 0.19 * rand() - 0.095
-      stems.put(stalk, pick(barley), x, y + h * 0.35, z, 0.038, h * 0.9, 0.035, rand(), a, l, 0.35)
+      const id = j * 32 + i
+      lower.setColorAt(id, new T.Color(pick(barley)))
+      stem.position.set(x, y + h * 0.35, z)
+      stem.scale.set(0.038, h * 0.9, 0.035)
+      stem.rotation.set(a, rand(), l, 'YXZ')
+      stem.updateMatrix()
+      lower.setMatrixAt(id, stem.matrix)
       b.put(head, pick(gold), x, y + h * 0.88, z, 0.079, h * 0.49, 0.067, rand(), a, l, 0.22)
       b.put('detail', pick(gold), x + 0.003, y + h * 1.098, z, 0.051, 0.098, 0.048, rand(), a, l)
     }
   }
-  const m = b.mesh(),
-    lower = stems.mesh()
+  const m = b.mesh()
   const mat = m.material as T.MeshStandardMaterial
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sunMix.time

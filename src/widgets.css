@@ -3,18 +3,18 @@
 @source "./vendor/liquid-glass";
 @source "./widgets.tsx";
 @custom-variant dark (&:where(.dark, .dark *));
-[data-ui-style='liquid'] #ui :is(#settings, #customize, #theme, #hide, #sound) {
+[data-ui-style='liquid'] #ui :is(#settings, #customize, #theme, #stats, #sound) {
   color: white;
   text-shadow: 0 1px 4px #08455f99;
 }
-[data-ui-style='liquid'] #ui :is(#settings, #customize, #theme, #hide, #sound) svg {
+[data-ui-style='liquid'] #ui :is(#settings, #customize, #theme, #sound) svg {
   filter: drop-shadow(0 1px 2px #08455f80);
 }
-[data-ui-style='classic'] #ui :is(#settings, #customize, #theme, #hide, #sound) {
+[data-ui-style='classic'] #ui :is(#settings, #customize, #theme, #stats, #sound) {
   background: var(--toolbar-face);
   color: var(--toolbar-text, var(--text));
 }
-[data-ui-style='classic'] #ui :is(#settings, #customize, #theme, #hide, #sound):hover {
+[data-ui-style='classic'] #ui :is(#settings, #customize, #theme, #sound):hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--toolbar-face);
   color: #128397;
 }

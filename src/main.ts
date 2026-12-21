@@ -8,7 +8,7 @@ import './liquid.css'
 import './navigation.css'
 import './widgets.css'
 import { adjacentIsland, currentQuality, enabledIslands, useNewTab } from './preferences'
-import { createWorld } from './world/scene'
+import { createWorld, prepareModels } from './world/scene'
 import { defaultPeople, peopleKey, readPeople, savePeople, type Resident } from './bookmarks'
 import { createUI, el } from './chrome'
 
@@ -19,6 +19,9 @@ const webgl = canvas.getContext('webgl2', {
   antialias: false,
   powerPreference: 'high-performance',
 })
+if (webgl && island === 0 && currentQuality() !== 'fine') {
+  await Promise.race([prepareModels(),new Promise(resolve=>setTimeout(resolve,750))])
+}
 if (!webgl) document.documentElement.dataset.webgl = 'off'
 // If hardware acceleration is unavailable the bookmarks and search still work.
 const world = webgl
@@ -209,7 +212,7 @@ if (!webgl) {
   )
   el('#fallback-list').onclick = () => el('#manage').click()
   el('.choose').hidden = true
-  el('#hide').hidden = true
+  el('#stats').hidden = true
 }
 window.addEventListener('storage', (e) => {
   if (e.key === peopleKey(island)) {

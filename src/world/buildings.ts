@@ -600,6 +600,16 @@ export function createBuilding(kind: Building) {
   if (kind === 'farm') chimneys.push(farm(root))
   if (kind === 'bakery') chimneys.push(bakery(root))
   const { frost, light } = collectLayers(root)
+  return animateBuilding(root, chimneys, rotor, frost, light)
+}
+
+export function animateBuilding(
+  root: Model,
+  chimneys: THREE.Vector3[],
+  rotor: Model | undefined,
+  frost: THREE.Mesh<THREE.BufferGeometry, THREE.Material>,
+  light: THREE.MeshStandardMaterial,
+) {
   function update(time: number, amount: number) {
     if (rotor) rotor.rotation.z = 0.782 - time * 0.181
     light.emissiveIntensity =
@@ -610,5 +620,5 @@ export function createBuilding(kind: Building) {
     frost.castShadow = amount > 0.61
   }
   update(0, 0)
-  return { root, chimneys, update }
+  return { root, chimneys, update, rotor }
 }

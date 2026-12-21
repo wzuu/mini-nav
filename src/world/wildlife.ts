@@ -44,6 +44,7 @@ export function wildlife(root: T.Group, id: number, layout: Layout) {
     }
     const mesh = parts.mesh(id === 5 ? new T.MeshBasicMaterial({ vertexColors: true }) : undefined),
       wing = wings.mesh()
+    mesh.userData.dynamic = true
     mesh.add(wing)
     root.add(mesh)
     return (time: number) => {

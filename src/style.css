@@ -165,6 +165,7 @@ dialog {
   gap: 10px;
 }
 .top > .icon,
+#stats,
 #theme {
   height: 43px;
   border-radius: 24px;
@@ -212,11 +213,6 @@ dialog {
 .top [data-hint]::after {
   top: calc(100% + 10px);
   bottom: auto;
-}
-#hide::after {
-  left: auto;
-  right: 0;
-  translate: 50% 0;
 }
 dialog [data-hint]::after {
   display: none;
@@ -767,6 +763,7 @@ legend {
     width: 38px;
   }
   .top > .icon,
+  #stats,
   #theme {
     height: 38px;
   }

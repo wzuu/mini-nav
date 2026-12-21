@@ -49,17 +49,17 @@ test('settings and directory', async ({ page: p }) => {
   await p.click('#close')
   await p.click('#manage')
   await p.click('#library')
-  await expect(p.locator('#searchbar input')).toHaveAttribute('placeholder', '知意搜索或输入网址')
+  await expect(p.locator('#searchbar input')).toHaveAttribute('placeholder', '百度搜索或输入网址')
   await p.locator('#directory input').first().check()
   await p.click('#erase', { trial: true })
   p.on('dialog', (d) => d.accept())
   await p.click('#erase')
-  await expect(p.locator('#directory input')).toHaveCount(10)
+  await expect(p.locator('#directory input')).toHaveCount(9)
   await p.selectOption('#scope', 'trash')
   await p.check('#all')
   await p.click('#recover')
   await p.selectOption('#scope', 'all')
-  await expect(p.locator('#directory input')).toHaveCount(11)
+  await expect(p.locator('#directory input')).toHaveCount(10)
   await p.click('#html')
   await p.setInputFiles('input[type=file]', {
     name: 'bookmarks.html',
@@ -69,7 +69,7 @@ test('settings and directory', async ({ page: p }) => {
     ),
   })
   await p.click('.library .primary')
-  await expect(p.locator('#directory input')).toHaveCount(12)
+  await expect(p.locator('#directory input')).toHaveCount(11)
   await p.fill('.library input[type=search]', 'baidu')
   await expect(p.locator('#directory')).toContainText('百度')
   await p.fill('.library input[type=search]', 'xhs')
@@ -116,7 +116,7 @@ test('offline islands', async ({ page: p }) => {
     ),
   )
   await p.goto(pathToFileURL(resolve('output/微观导航主页.html')).href)
-  await expect(p.locator('#labels button')).toHaveCount(11)
+  await expect(p.locator('#labels button')).toHaveCount(10)
   await expect(p.locator('#loading')).toHaveCount(0)
   await p.screenshot({ path: 'test-results/home.png' })
   for (const i of [2, 3, 4, 5, 6, 1]) {
@@ -126,7 +126,7 @@ test('offline islands', async ({ page: p }) => {
       () =>
         !document.querySelector('#labels').hidden &&
         document.querySelector('#labels').childElementCount ===
-          (localStorage['islet.island'] === '0' ? 11 : 0),
+          (localStorage['islet.island'] === '0' ? 10 : 0),
     )
     await p.screenshot({ path: 'test-results/island-' + i + '.png' })
   }
@@ -144,6 +144,8 @@ test('merge, reject invalid IDs and preserve settings', async ({ page: p }) => {
   await p.click('#backup')
   const fs = await import('node:fs/promises')
   const backup = JSON.parse(await fs.readFile(await (await dl).path(), 'utf8'))
+  backup.prefs.engine='知意'
+  backup.prefs.hidden.push('#zhiyi','#hide')
   const send = () =>
     p.setInputFiles('#file', {
       name: 'test.json',
@@ -158,7 +160,7 @@ test('merge, reject invalid IDs and preserve settings', async ({ page: p }) => {
   p.on('dialog', (d) => d.accept())
   await Promise.all([p.waitForEvent('load'), send()])
   await p.click('#manage')
-  await expect(p.locator('#list .person-row')).toHaveCount(12)
+  await expect(p.locator('#list .person-row')).toHaveCount(11)
   await p.click('#close')
   await p.click('#settings')
   await p.getByRole('tab', { name: '数据' }).click()
@@ -188,7 +190,7 @@ test('liquid UI and fixed positions', async ({ page: p }) => {
   await islandName.blur()
   await p.click('#close')
   await p.reload()
-  await expect(p.locator('#labels button')).toHaveCount(11)
+  await expect(p.locator('#labels button')).toHaveCount(10)
   await p.click('#manage')
   await p.click('[aria-label="编辑 百度"]')
   await p.click('#traits summary')
@@ -345,7 +347,7 @@ test('glass directory and bookmark import', async ({ page: p }) => {
   })
   p.on('dialog', (d) => d.accept())
   await p.locator('.kit-button').getByRole('button', { name: '导入所选' }).click()
-  await expect(p.locator('#directory input')).toHaveCount(12)
+  await expect(p.locator('#directory input')).toHaveCount(11)
 })
 
 test('city weather codes and saved island weather', async ({ page: p }) => {
@@ -412,7 +414,7 @@ test('liquid resident controls and color pickers', async ({ page: p }) => {
 
 test('search suggestions, classic colors and navigation defaults', async ({ page: p }) => {
   await start(p)
-  const colors = await p.locator('#theme,#sound,#hide,#settings,#customize,#controls').evaluateAll(
+  const colors = await p.locator('#theme,#sound,#stats,#settings,#customize,#controls').evaluateAll(
     nodes => nodes.map(node => {
       const style = getComputedStyle(node)
       return [style.backgroundColor, style.color].join('/')
@@ -425,7 +427,8 @@ test('search suggestions, classic colors and navigation defaults', async ({ page
   await p.click('#settings')
   await expect(p.locator('#target')).toHaveValue('new')
   await expect(p.getByLabel('搜索建议')).not.toBeChecked()
-  await expect(p.getByLabel('知意卡片', { exact: true })).not.toBeChecked()
+  await expect(p.locator('#engine option')).toHaveText(['百度', 'Google', 'Bing', 'DuckDuckGo', '搜狗', '360搜索'])
+  await expect(p.locator('#search-results > *')).toHaveCount(1)
   await p.click('#close')
   await p.reload()
   await p.click('#find')
@@ -453,7 +456,7 @@ test('settings categories and performance persistence', async ({ page: p }) => {
   await p.click('#settings')
   const tab = (name) => p.getByRole('tab', { name, exact: true }).click()
   const active = p.getByRole('tabpanel')
-  for (const [name, count] of [['常规', 2], ['小岛', 7], ['显示', 3], ['按钮', 7], ['提示', 3]]) {
+  for (const [name, count] of [['常规', 1], ['小岛', 7], ['显示', 3], ['按钮', 7], ['提示', 3]]) {
     await tab(name)
     await expect(active.getByRole('checkbox')).toHaveCount(count)
     expect(await p.locator('#modal').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
@@ -462,7 +465,9 @@ test('settings categories and performance persistence', async ({ page: p }) => {
   await tab('性能')
   await p.selectOption('#quality', 'smooth')
   await p.getByLabel('帧率', { exact: true }).selectOption({ label: '极致节能' })
-  await p.getByLabel('显示 FPS').selectOption({ label: '开启' })
+  await tab('按钮')
+  await expect(p.getByLabel('显示 FPS')).not.toBeChecked()
+  await p.getByLabel('显示 FPS').check()
   await p.reload()
   await p.click('#settings')
   await tab('提示')
@@ -470,7 +475,8 @@ test('settings categories and performance persistence', async ({ page: p }) => {
   await tab('性能')
   await expect(p.locator('#quality')).toHaveValue('smooth')
   await expect(p.getByLabel('帧率', { exact: true })).toHaveValue('极致节能')
-  await expect(p.getByLabel('显示 FPS')).toHaveValue('开启')
+  await tab('按钮')
+  await expect(p.getByLabel('显示 FPS')).toBeChecked()
 })
 
 test('fine quality rebuilds models and persists across reloads', async ({ page }) => {
@@ -485,7 +491,11 @@ test('fine quality rebuilds models and persists across reloads', async ({ page }
   const triangles = () => page.evaluate(() => {
     let count = 0
     window.islandScene.traverse((part) => {
-      if (part.isMesh) count += (part.geometry.index ?? part.geometry.attributes.position).count / 3
+      if (part.isMesh) {
+        // Count the full-resolution model once, excluding alternate LOD index ranges.
+        const g = part.geometry
+        count += (g.userData.ranges?.[0].count ?? (g.index ?? g.attributes.position).count) / 3
+      }
     })
     return count
   })

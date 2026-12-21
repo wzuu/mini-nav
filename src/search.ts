@@ -1,4 +1,3 @@
-import { cardSuggestions, type AddResident } from './zhiyi'
 import { islands } from './islands'
 import { jobs } from './jobs'
 import { mobileSearch, searchURL } from './preferences'
@@ -30,17 +29,12 @@ function recentSearches(): string[] {
   return Array.isArray(history) ? history.filter((q) => typeof q === 'string' && q.trim()).slice(0, 5) : []
 }
 
-export function bindSearch(input: HTMLInputElement, open: (url: string) => void, add: AddResident) {
+export function bindSearch(input: HTMLInputElement, open: (url: string) => void) {
   const results = document.createElement('div')
   results.id = 'search-results'
   const words = document.createElement('div')
   words.id = 'suggestions'
-  const cards = document.createElement('section')
-  cards.id = 'zhiyi'
-  cards.setAttribute('aria-label', '知意卡片结果')
-  cards.setAttribute('aria-live', 'polite')
-  results.append(words, cards)
-  const updateCards = cardSuggestions(cards, open, add)
+  results.append(words)
   input.after(results)
   input.setAttribute('aria-controls', results.id)
   const enabled = () => !mobileSearch.matches && !words.classList.contains('suppressed')
@@ -53,7 +47,6 @@ export function bindSearch(input: HTMLInputElement, open: (url: string) => void,
   function reset() {
     clearTimeout(timer)
     request?.abort()
-    updateCards('')
     index = -1
     choices = []
     words.replaceChildren()
@@ -99,7 +92,6 @@ export function bindSearch(input: HTMLInputElement, open: (url: string) => void,
       /^(?:[a-z]+:\/\/|www\.)|@/i.test(q)
     )
       return
-    updateCards(q)
     if (!enabled()) return
     const controller = new AbortController()
     request = controller

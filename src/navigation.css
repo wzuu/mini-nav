@@ -23,7 +23,7 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
-#search-results:not(:has(:is(#suggestions, #zhiyi):not(.suppressed):not(:empty))),
+#search-results:not(:has(#suggestions:not(.suppressed):not(:empty))),
 #search-results::-webkit-scrollbar {
   display: none;
 }
@@ -163,19 +163,19 @@ summary {
   background: #ffffff80;
 }
 #stats {
+  position: relative;
+  isolation: isolate;
   display: none;
-  position: fixed;
-  bottom: 3px;
-  left: 6px;
-  background: #103247dc;
-  color: white;
-  font-size: 11px;
-  border-radius: 5px;
-  padding: 2px 7px;
+  min-width: 68px;
+  padding: 0 9px;
+  font: 600 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   pointer-events: none;
 }
-[data-stats='1'] #stats {
-  display: block;
+[data-stats='1'] #stats:not([hidden]) {
+  display: grid;
+  place-items: center;
 }
 [data-label='1'] #ui #labels button {
   font-size: 15px;
@@ -280,58 +280,3 @@ summary {
 #traits button:disabled {
   opacity: 0.55;
 }
-
-#suggestions:not(:empty):not(.suppressed) + #zhiyi:not(:empty) {
-  border-top: 1px solid #d1e6df;
-  padding-top: 10px;
-}
-#zhiyi:not(:empty) {
-  margin: 4px 3px;
-  padding: 2px 5px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: #426a70;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-#zhiyi article {
-  background: #fff;
-  margin-top: 7px;
-  padding: 12px;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1px #e0ede8;
-}
-#zhiyi strong { font-size: 15px; color: #123e4b; }
-#zhiyi p { font-size: 13px; margin: 4px 0; }
-#zhiyi table { width: 100%; table-layout: fixed; margin: 8px 0; }
-#zhiyi :is(td, th) { padding: 4px; text-align: left; }
-#zhiyi tr:nth-child(odd) { background: #eff8f4; }
-#zhiyi footer { display: flex; flex-wrap: wrap; gap: 5px; }
-#ui #zhiyi button {
-  width: auto;
-  max-width: 100%;
-  font-size: 12px;
-  padding: 5px 9px;
-  background: #e8f5f1;
-  color: #096962;
-  border-radius: 9px;
-}
-#ui #zhiyi button:is(:hover, :focus-visible) { background: #c9ebe1; }
-#zhiyi aside { margin-top: 6px; }
-
-#zhiyi .card-link {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  gap: 3px;
-}
-#zhiyi .card-link > button:first-child { min-width: 0; }
-#ui #search-results #zhiyi button.add-resident {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  justify-content: center;
-  border-radius: 50%;
-  flex: none;
-}
-#zhiyi .add-resident:disabled { cursor: default; }

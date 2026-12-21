@@ -1,6 +1,4 @@
 const origin = 'https://wzuu.github.io'
-const upstream = 'https://3kkk.cn/api/v1/cards'
-
 // Reject oversized responses before parsing untrusted JSON.
 async function readJSON(response, limit) {
   const stream = response.body.pipeThrough(
@@ -55,8 +53,7 @@ async function readQuery(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-    const suggestions = url.pathname === '/api/v1/suggest'
-    if ((!suggestions && url.pathname !== '/api/v1/cards') || url.search)
+    if (url.pathname !== '/api/v1/suggest' || url.search)
       return new Response(null, { status: 404 })
     if (request.headers.get('Origin') !== origin) return new Response(null, { status: 403 })
     const headers = {
@@ -69,37 +66,16 @@ export default {
       'X-Content-Type-Options': 'nosniff',
       Vary: 'Origin',
     }
-    const fail = (status) => Response.json({ ok: false, error: '知意卡片暂不可用' }, { status, headers })
+    const fail = (status) => Response.json({ ok: false, error: '搜索建议暂不可用' }, { status, headers })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     if (request.method !== 'POST') return fail(405)
     if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) return fail(415)
-    if (!suggestions && !env.ZHIYI_KEY) return fail(503)
     const key = request.headers.get('CF-Connecting-IP') || 'unknown'
-    const limiter = suggestions ? env.SUGGEST_LIMIT : env.LIMIT
-    if (!(await limiter.limit({ key })).success) return fail(429)
+    if (!(await env.SUGGEST_LIMIT.limit({ key })).success) return fail(429)
     const q = await readQuery(request).catch(() => 400)
     if (typeof q !== 'string') return fail(q)
     try {
-      if (suggestions) return Response.json({ ok: true, words: await suggest(q) }, { headers })
-      const response = await fetch(upstream, {
-        method: 'POST',
-        redirect: 'manual',
-        headers: {
-          Authorization: 'Bearer ' + env.ZHIYI_KEY,
-          'X-Client-Domain': 'wzuu.github.io',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ q }),
-        signal: AbortSignal.timeout(25000),
-      })
-      if (response.status === 429) return fail(429)
-      if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))
-        return fail(502)
-      const data = await readJSON(response, 4 * 1024 * 1024)
-      if (!data.ok || !Array.isArray(data.cards)) return fail(502)
-      data.cards = data.cards.filter((card) => card?.type !== 'web')
-      if (Array.isArray(data.notes)) data.notes = data.notes.filter((note) => !/网页结果|网页搜索/.test(note))
-      return Response.json(data, { headers })
+      return Response.json({ ok: true, words: await suggest(q) }, { headers })
     } catch {
       return fail(502)
     }

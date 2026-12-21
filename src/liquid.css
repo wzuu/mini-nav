@@ -49,7 +49,7 @@
   --face: #0b2c4766;
   --ink-glass: #f5ffff;
 }
-[data-ui-style=liquid] :is(#controls,#theme,#sound,#hide,#settings,#customize,#searchbar) {
+[data-ui-style=liquid] :is(#controls,#theme,#sound,#stats,#settings,#customize,#searchbar) {
   color: var(--ink-glass);
   background: linear-gradient(158deg,#fff4,transparent 40%,#fff1 80%,#fff3), var(--face);
   border: 1px solid #ffffff80;
@@ -65,14 +65,14 @@
   box-shadow: var(--rim);
 }
 [data-ui-style=liquid] #controls i { background: currentColor; opacity: .24; }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize):hover {
+[data-ui-style=liquid] :is(#theme,#sound,#settings,#customize):hover {
   box-shadow: var(--rim), var(--float), inset 0 0 12px #ffffff80;
 }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize):active { transform: none; }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize) > svg {
+[data-ui-style=liquid] :is(#theme,#sound,#settings,#customize):active { transform: none; }
+[data-ui-style=liquid] :is(#theme,#sound,#settings,#customize) > svg {
   transition: scale .32s var(--spring), transform .18s;
 }
-[data-ui-style=liquid] :is(#theme,#sound,#hide,#settings,#customize):active > svg { scale: .82; }
+[data-ui-style=liquid] :is(#theme,#sound,#settings,#customize):active > svg { scale: .82; }
 [data-ui-style=liquid] button { transition: transform .32s var(--spring), box-shadow .2s, background-color .2s; }
 [data-ui-style=liquid] #controls > button:hover {
   background: #ffffff54;
@@ -223,7 +223,7 @@
 [data-ui-style=liquid] #ui[data-period=night] #theme .sky { color: #fff6ce; }
 
 /* Keep text, form controls and focus targets in the DOM above the optical layer. */
-[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#hide,#settings,#customize,#searchbar,#arrival,#nextBoat,#tip)[data-lens] {
+[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#stats,#settings,#customize,#searchbar,#arrival,#nextBoat,#tip)[data-lens] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -245,7 +245,7 @@
 [data-ui-style=liquid] #ui :is(#arrival,#nextBoat,#tip)[data-lens] {
   box-shadow: 0 14px 48px #102e4540;
 }
-[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#hide,#settings,#customize,#searchbar)[data-lens] {
+[data-ui-style=liquid] #ui :is(#controls,#theme,#sound,#stats,#settings,#customize,#searchbar)[data-lens] {
   transform: none;
 }
 
@@ -338,7 +338,7 @@
   }
 }
 
-/* Only visible rows, cards and actions carry lenses. The scroller is clear. */
+/* Only visible rows and actions carry lenses. The scroller is clear. */
 [data-ui-style=liquid] #searchbar #search-results {
   padding: 0;
   background: transparent;
@@ -346,20 +346,12 @@
   color: white;
   text-shadow: 0 1px 3px #102e45bd, 0 0 5px #102e4570;
 }
-[data-ui-style=liquid] #search-results :is(small, #zhiyi, #zhiyi strong) {
+[data-ui-style=liquid] #search-results small {
   color: inherit;
 }
-[data-ui-style=liquid] #ui #search-results #zhiyi:not(:empty) {
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-[data-ui-style=liquid] #search-results #zhiyi tr:nth-child(odd) { background: #ffffff12; }
-[data-ui-style=liquid] #search-results #zhiyi article { border-radius: 20px; padding: 14px 16px; }
 [data-ui-style=liquid] #search-results #suggestions button + button { margin-top: 6px; }
 [data-ui-style=liquid] #ui #search-results #suggestions button { padding: 7px 8px 7px 15px; }
-[data-ui-style=liquid] #ui #search-results #zhiyi button { padding: 7px 12px; }
-[data-ui-style=liquid] #ui #searchbar :is(button, #zhiyi article) {
+[data-ui-style=liquid] #ui #searchbar button {
   position: relative;
   isolation: isolate;
   color: inherit;
@@ -367,13 +359,11 @@
   background: var(--face);
   backdrop-filter: var(--frost);
   box-shadow: var(--rim);
-}
-[data-ui-style=liquid] #ui #searchbar button {
   border-radius: 999px;
   overflow: clip;
   transform: none;
 }
-[data-ui-style=liquid] #ui #searchbar :is(button, #zhiyi article)[data-lens] {
+[data-ui-style=liquid] #ui #searchbar button[data-lens] {
   background: transparent;
   backdrop-filter: none;
   box-shadow: none;

@@ -128,6 +128,9 @@ function walker(
   const w = {
     data,
     simple,
+    poseAt: 0,
+    casters: [] as T.Mesh[],
+    casts: true,
     wrapper,
     root,
     animate,
@@ -255,7 +258,7 @@ export function createResidents(
       }
     return result
   }
-  function update(time: number, dt: number) {
+  function update(time: number, dt: number, economy: boolean) {
     tossed.length = 0
     if (all.size >= 20) {
       grid.forEach((g) => (g.length = 0))
@@ -361,6 +364,24 @@ export function createResidents(
           p.screen.set(home.x, home.y + unit * 0.07 * squash, p.screen.z)
         }
       }
+      if (p.casts === economy) {
+        p.casts = !economy
+        if (!p.casters.length)
+          root.traverse((o) => {
+            if (o instanceof T.Mesh && o.castShadow) p.casters.push(o)
+          })
+        for (const mesh of p.casters) mesh.castShadow = p.casts
+      }
+      const margin = unit * 2
+      const onScreen =
+        toss ||
+        (p.screen.x > -margin &&
+          p.screen.y > -margin &&
+          p.screen.x < innerWidth + margin &&
+          p.screen.y < innerHeight + margin)
+      wrapper.visible = Boolean(onScreen)
+      if (!onScreen || (!hovering && !toss && time < p.poseAt)) continue
+      p.poseAt = time + (toss || hovering ? 0 : economy || unit < 35 ? 1 / 20 : all.size > 30 ? 1 / 30 : 0)
       const greet =
         hovering ||
         (!move &&

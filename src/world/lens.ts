@@ -1,3 +1,4 @@
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import type { createGlass } from './glass'
 import { createClockMask, clockShader } from './clock'
 import type { Quality } from '../preferences'
@@ -22,7 +23,23 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
   const actorDepth = new T.DepthTexture(1, 1, T.UnsignedIntType)
   const mask = new T.WebGLRenderTarget(1, 1, { depthTexture: actorDepth, format: T.RedFormat })
   const light = new T.WebGLRenderTarget(1, 1, { depthTexture: lightDepth, colorSpace: T.SRGBColorSpace })
-  const drawDepth = nativeResolve ? null : createDepthPass(renderer, camera, depth)
+  // A half-size colour pyramid keeps the defocus kernel out of the full-screen pass.
+  const soft = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  const downsample = new T.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { source: { value: target.texture }, size: { value: new T.Vector2() } },
+    vertexShader: 'varying vec2 at; void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `
+      varying vec2 at;
+      uniform sampler2D source;
+      uniform vec2 size;
+      void main(){
+        vec2 d=1.2/size;
+        gl_FragColor=.25*(texture2D(source,at+d)+texture2D(source,at-d)
+          +texture2D(source,at+vec2(d.x,-d.y))+texture2D(source,at+vec2(-d.x,d.y)));
+      }`,
+  })
   const scene = new T.Scene(),
     flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
   const resolution = new T.Vector2(),
@@ -43,6 +60,8 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     uniforms: {
       ...clock.uniforms,
       image: { value: target.texture },
+      defocus: { value: soft.texture },
+      fxaa: { value: false },
       zbuffer: { value: depth },
       actorDepth: { value: null as T.DepthTexture | null },
       tossing: { value: false },
@@ -58,7 +77,9 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     fragmentShader: `
       varying vec2 at;
       uniform sampler2D image,zbuffer,actorDepth;
-      uniform bool tossing;
+      uniform bool tossing,fxaa;
+      uniform sampler2D defocus;
+      ${FXAAShader.fragmentShader.slice(FXAAShader.fragmentShader.indexOf('#define EDGE_STEP_COUNT'), FXAAShader.fragmentShader.lastIndexOf('void main'))}
       uniform vec2 size;
       uniform int detail;
       uniform float unit, evening, snow, night, dawn, mist, overcast, storm, time;
@@ -67,7 +88,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
       void main(){
         ivec2 pixel=ivec2(gl_FragCoord.xy);
         float z=texelFetch(zbuffer,pixel,0).r*109.5;
-        vec3 col=texelFetch(image,pixel,0).rgb;
+        vec3 col=fxaa ? ApplyFXAA(image,1./size,at).rgb : texelFetch(image,pixel,0).rgb;
         float focus=abs(z-43.1);
         vec2 shift=at-.5;
         float edge=smoothstep(.305,.56,abs(shift.y));
@@ -98,13 +119,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
           }
         }
         if(detail>0 && blur>.1){
-          vec3 sum=vec3(0.);
-          int taps=detail==2 ? 12 : 4;
-          for(int j=0;j<taps;j++){
-            sum+=texture2D(image,at+direction*texel*blur*sqrt((float(j)+.45)*12./float(taps))*.57).rgb;
-            direction=mat2(-.73737,.67549,-.67549,-.73737)*direction;
-          }
-          col=mix(col,sum/float(taps),smoothstep(.04,.98,blur)*.96);
+          col=mix(col,texture2D(defocus,at).rgb,smoothstep(.04,1.55,blur)*.93);
         }
         col+=vec3(.95,.88,.67)*.098*pow(at.y,4.)*(.54+.7*evening);
         col+=vec3(1.,.68,.37)*(.085+.21*evening)*pow(1.-at.x,3.)*at.y;
@@ -146,7 +161,9 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
   scene.add(quad)
   let current = target
   return (world: T.Scene, quality: Quality, tossed: T.Object3D[]) => {
-    const high = quality === 'high' || quality === 'fine'
+    const detailed = quality === 'high' || quality === 'fine'
+    const high = detailed && nativeResolve
+    mat.uniforms.fxaa.value = !high && detailed
     const next = high ? target : light
     if (next !== current) {
       current.dispose()
@@ -154,14 +171,22 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
       mat.uniforms.image.value = current.texture
       mat.uniforms.zbuffer.value = high ? depth : lightDepth
     }
-    mat.uniforms.detail.value = high ? 2 : quality === 'balanced' ? 1 : 0
+    mat.uniforms.detail.value = detailed ? 2 : quality === 'balanced' ? 1 : 0
     clock.update()
     renderer.getDrawingBufferSize(resolution)
     current.setSize(resolution.x, resolution.y)
     unit.value = (resolution.y * camera.zoom) / (camera.top - camera.bottom)
     renderer.setRenderTarget(current)
     renderer.render(world, camera)
-    if (high) drawDepth?.(world, resolution)
+    if (mat.uniforms.detail.value > 0) {
+      soft.setSize(Math.ceil(resolution.x / 2), Math.ceil(resolution.y / 2))
+      downsample.uniforms.source.value = current.texture
+      downsample.uniforms.size.value.copy(resolution)
+      quad.material = downsample
+      renderer.setRenderTarget(soft)
+      renderer.render(scene, flat)
+      quad.material = mat
+    }
     const tossing = tossed.length > 0 && mat.uniforms.detail.value > 0
     mat.uniforms.tossing.value = tossing
     mat.uniforms.actorDepth.value = tossing ? actorDepth : null
@@ -175,64 +200,5 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
     renderer.setRenderTarget(null)
     renderer.render(scene, flat)
     updateGlass(quality)
-  }
-}
-
-// Resolving multisampled depth can force a costly copy on ANGLE. Render a
-// full-resolution center sample for the lens instead. Color keeps 4x MSAA.
-function createDepthPass(renderer: T.WebGLRenderer, camera: T.Camera, depth: T.DepthTexture) {
-  const target = new T.WebGLRenderTarget(1, 1, { depthTexture: depth, format: T.RedFormat })
-  const variants = new WeakMap<T.Material, T.Material>()
-  const shared = new Map<string, T.Material>()
-  const hidden = new T.MeshDepthMaterial({ visible: false })
-  type Drawable = T.Mesh | T.Line | T.Points
-  const originals = new Map<Drawable, T.Material | T.Material[]>()
-  function variant(mat: T.Material) {
-    if (!mat.depthWrite || !mat.depthTest) return hidden
-    const cached = variants.get(mat)
-    if (cached) return cached
-    // Residents are editable. Share the same depth material across their outfits.
-    const key = mat.side + ':' + mat.customProgramCacheKey()
-    const common = shared.get(key)
-    if (common && !(mat instanceof T.ShaderMaterial)) {
-      variants.set(mat, common)
-      return common
-    }
-    // Reuse ocean displacement and the vertex hooks for wind, wheat and petals.
-    const z =
-      mat instanceof T.ShaderMaterial
-        ? new T.ShaderMaterial({
-            uniforms: mat.uniforms,
-            vertexShader: mat.vertexShader,
-            fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
-          })
-        : new T.MeshDepthMaterial()
-    z.side = mat.side
-    z.colorWrite = false
-    z.onBeforeCompile = mat.onBeforeCompile
-    z.customProgramCacheKey = () => 'lens:' + key
-    if (!(mat instanceof T.ShaderMaterial)) shared.set(key, z)
-    variants.set(mat, z)
-    return z
-  }
-  function prepare(object: T.Object3D) {
-    if (!(object instanceof T.Mesh || object instanceof T.Line || object instanceof T.Points)) return
-    const mat = object.material
-    originals.set(object, mat)
-    object.material = Array.isArray(mat) ? mat.map(variant) : variant(mat)
-  }
-  return (world: T.Scene, size: T.Vector2) => {
-    target.setSize(size.x, size.y)
-    renderer.setRenderTarget(target)
-    const auto = world.matrixWorldAutoUpdate
-    world.matrixWorldAutoUpdate = false
-    try {
-      world.traverseVisible(prepare)
-      renderer.render(world, camera)
-    } finally {
-      world.matrixWorldAutoUpdate = auto
-      for (const [mesh, material] of originals) mesh.material = material
-      originals.clear()
-    }
   }
 }

@@ -13,6 +13,7 @@ const credits = [
   'fflate/LICENSE',
   'pinyin-pro/LICENSE',
   'three/LICENSE',
+  'meshoptimizer/LICENSE.md',
   'lucide/LICENSE',
   'simple-icons/LICENSE.md',
   'simple-icons/DISCLAIMER.md',

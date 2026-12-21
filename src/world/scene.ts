@@ -1,4 +1,4 @@
-import type { Quality } from '../preferences'
+import { adjacentIsland, type Quality } from '../preferences'
 import { setupSunShadow } from './shadows'
 import * as T from 'three'
 import { batchStatic, beginIsland, sunMix, v } from './base'
@@ -21,6 +21,15 @@ import type { Area } from '../bookmarks'
 import { skies, skyIds, type Theme } from '../skies'
 export type { Theme }
 export type Period = 'day' | 'dawn' | 'dusk' | 'night'
+let cachedBuilding: Awaited<ReturnType<typeof import('./models').decodeModels>>
+export async function prepareModels() {
+  try {
+    cachedBuilding = await (await import('./models')).decodeModels()
+  } catch {
+    // Offline policies may block WebAssembly. Keep the procedural path available.
+  }
+}
+
 export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQuality: Quality) {
   // The lens already resolves MSAA. A second multisampled canvas only adds bandwidth.
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false })
@@ -66,12 +75,19 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     pier.root.position.set(dock.x, 0, dock.z)
     pier.root.rotation.y = dock.rot
     root.add(pier.root)
+    const lod: T.BufferGeometry[] = []
     const animations: ((t: number, s: number) => void)[] = [pier.update]
     if (id === 0) {
       root.add(garden())
       for (const { kind, x, z, rot } of buildings) {
-        const model = createBuilding(kind)
-        batchStatic(model.root)
+        const useCache = quality !== 'fine' && cachedBuilding
+        const model = useCache ? useCache(kind) : createBuilding(kind)
+        if (!useCache) batchStatic(model.root)
+        model.root.traverse((o) => {
+          if (o instanceof T.Mesh && o.geometry.userData.ranges) {
+            lod.push(o.geometry)
+          }
+        })
         model.root.position.set(x, ground(x, z) - 0.028, z)
         model.root.rotation.y = rot
         root.add(model.root)
@@ -91,6 +107,14 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     const props = decorations(id, layout)
     if (props) root.add(props)
     root.visible = false
+    // Keep moving geometry out of cached directional shadows.
+    const moving: T.Mesh[] = []
+    function collect(o: T.Object3D, dynamic = false) {
+      const live = dynamic || Boolean(o.userData.dynamic)
+      if (live && o instanceof T.Mesh && o.castShadow && !o.material.transparent) moving.push(o)
+      for (const child of o.children) collect(child, live)
+    }
+    collect(root)
     prepareShadows(root)
     const people = createResidents(root, layout, camera, prepareShadows)
     people.hide(quiet)
@@ -99,8 +123,18 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
       root,
       people,
       boat: pier.boat,
+      lodCount: lod.length,
       id,
-      update: (t: number, s: number) => animations.forEach((f) => f(t, s)),
+      update(t: number, s: number) {
+        for (const part of moving) part.castShadow = quality !== 'smooth' && scale > 0.8
+        const density = (renderer.domElement.height * camera.zoom) / (camera.top - camera.bottom)
+        const level = density < 30 ? 2 : density < 62 ? 1 : 0
+        for (const g of lod) {
+          const range = g.userData.ranges[level]
+          g.setDrawRange(range.start, range.count)
+        }
+        for (const f of animations) f(t, s)
+      },
     }
   }
   // Keep the most recently visited islands. Both ends of a crossing stay resident.
@@ -143,6 +177,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
       if (!clear && (part === active || part === other)) continue
       part.root.traverse((o) => {
         if (!(o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points)) return
+        if (o instanceof T.InstancedMesh) o.dispose()
         o.geometry.dispose()
         for (const mat of [o.material].flat()) {
           mat.map?.dispose()
@@ -152,7 +187,25 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
       cache.delete(id)
     }
   }
+  // Preload only one enabled neighbour and leave the other LRU slots to actual visits.
+  let preload = 0
+  function warm() {
+    clearTimeout(preload)
+    preload = window.setTimeout(() => {
+      if (document.hidden || active !== other || studio.pace === 2 || !window.requestIdleCallback) return
+      window.requestIdleCallback((deadline) => {
+        if (deadline.timeRemaining() < 12 || active !== other || document.hidden) return
+        const id = adjacentIsland(active.id, 1)
+        if (!cache.has(id) && id !== undefined) {
+          get(id)
+          prune()
+        }
+      })
+    }, 3500)
+  }
+  warm()
   function finish() {
+    warm()
     renderer.shadowMap.needsUpdate = true
     active.root.visible = other.root.visible = false
     scene.remove(goal === 1 ? active.root : other.root)
@@ -233,12 +286,31 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
   window.addEventListener('studio', () => {
     climate()
     prune()
+    warm()
   })
   const channels = Object.keys(targets) as (keyof typeof targets)[]
   const view = { yaw: 0, pitch: 0.595, zoom: 1 }
   const look = v(0, 0.92, 0)
   let basePitch = 0.595,
     baseZoom = 1
+  let scale = 1,
+    slow = 0,
+    fast = 0,
+    lastResize = 0
+  // Only tune against consecutive active frames. Idle limits and hidden tabs aren't GPU stalls.
+  function tune(now: number, delta: number) {
+    if (delta > 5000 || now - lastResize < 1200) return
+    slow = delta > 22 ? slow + 1 : 0
+    fast = delta < 18 ? fast + 1 : 0
+    const floor = quality === 'smooth' ? 0.8 : quality === 'fine' ? 0.9 : 0.6
+    const next = slow >= 6 ? Math.max(floor, scale - 0.1) : fast >= 150 ? Math.min(1, scale + 0.1) : scale
+    if (next !== scale) {
+      scale = Math.round(next * 10) / 10
+      lastResize = now
+      slow = fast = 0
+      resize()
+    }
+  }
   function resize() {
     const w = innerWidth,
       h = innerHeight
@@ -258,7 +330,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     camera.bottom = -height / 2
     camera.updateProjectionMatrix()
     const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(2800000 / (w * h)))
-    renderer.setDrawingBufferSize(w, h, ratio * profiles[quality].scale)
+    renderer.setDrawingBufferSize(w, h, ratio * profiles[quality].scale * scale)
     canvas.style.width = w + 'px'
     canvas.style.height = h + 'px'
   }
@@ -280,11 +352,16 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     anim = 0,
     frames = 0,
     sample = last
-  const stats = document.createElement('output')
-  stats.id = 'stats'
-  document.body.append(stats)
+  let stats: HTMLElement | null = null
   for (const event of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'visibilitychange', 'studio'])
     window.addEventListener(event, () => (last = performance.now()), { passive: true })
+  let consecutive = false,
+    submitted = 0,
+    calls = 0,
+    triangles = 0
+  const bakedSun = new T.Vector3(Infinity, Infinity, Infinity)
+  let bakedSnow = -1,
+    lastEconomy = false
   renderer.info.autoReset = false
   function frame(now: number, force = false) {
     if (document.hidden) return
@@ -297,6 +374,11 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
             ? 15
             : 30
     if (!force && now - prev < 1000 / fps - 1) return
+    const started = performance.now()
+    const interactive = fps === 60 && !force && active === other
+    if (interactive && consecutive) tune(now, now - prev)
+    else slow = fast = 0
+    consecutive = interactive
     renderer.info.reset()
     if (!studio.animate) anim += Math.min(0.16, (now - prev) / 1000)
     const dt = Math.max(0, Math.min(0.16, (now - prev) / 1000))
@@ -348,17 +430,40 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     sail(anim, dt, s, yaw)
-    active.people.update(time, dt)
-    if (other !== active) other.people.update(time, dt)
+    const economy = quality === 'smooth' || scale <= 0.8
+    active.people.update(time, dt, economy)
+    if (other !== active) other.people.update(time, dt, economy)
     atmosphere(anim)
-    if (time >= nextShadow) {
+    // Bake the stationary sun map once in economy mode. Walkers use their contact discs.
+    if (economy !== lastEconomy) {
+      renderer.shadowMap.needsUpdate = true
+      lastEconomy = economy
+    }
+    const changed = bakedSun.distanceToSquared(sun.position) > 0.003 || Math.abs(s - bakedSnow) > 0.04
+    if (renderer.shadowMap.needsUpdate || (time >= nextShadow && (!economy || changed || nextShadow === 0))) {
+      bakedSun.copy(sun.position)
+      bakedSnow = s
       renderer.shadowMap.needsUpdate = true
       nextShadow = time + profiles[quality].interval
     }
     render(scene, quality, (goal === 1 ? other : active).people.tossed)
+    submitted += performance.now() - started
+    calls += renderer.info.render.calls
+    triangles += renderer.info.render.triangles
     frames++
-    if (now - sample >= 1000) {
-      if (studio.stats) stats.textContent = Math.round((frames * 1000) / (now - sample)) + ' FPS'
+    stats ??= document.querySelector('#stats')
+    if (stats && now - sample >= 1000) {
+      if (studio.stats)
+        stats.querySelector('span')!.textContent = Math.round((frames * 1000) / (now - sample)) + ' FPS'
+      Object.assign(stats.dataset, {
+        scale: String(scale),
+        frameMs: ((now - sample) / frames).toFixed(2),
+        submitMs: (submitted / frames).toFixed(2),
+        calls: String(Math.round(calls / frames)),
+        triangles: String(Math.round(triangles / frames)),
+        models: active.lodCount ? 'packed' : 'runtime',
+      })
+      submitted = calls = triangles = 0
       frames = 0
       sample = now
     }
@@ -418,6 +523,8 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
       if (value === quality) return
       const rebuild = (value === 'fine') !== (quality === 'fine')
       quality = value
+      scale = 1
+      slow = fast = 0
       if (rebuild) {
         const crossing = active !== other
         const replace = (part: typeof active) => {

@@ -6,7 +6,6 @@ import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
 import { lastIsland, islands } from './islands'
 
 const engines = {
-  知意: 'https://3kkk.cn/?q=',
   百度: 'https://www.baidu.com/s?wd=',
   Google: 'https://www.google.com/search?q=',
   Bing: 'https://www.bing.com/search?q=',
@@ -16,7 +15,7 @@ const engines = {
 }
 export const mobileSearch = matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)')
 const visibility = {
-  general: [['#suggestions', '搜索建议'], ['#zhiyi', '知意卡片']],
+  general: [['#suggestions', '搜索建议']],
   display: [
     ['#clock time', '时间'],
     ['#date', '日期'],
@@ -25,7 +24,6 @@ const visibility = {
   buttons: [
     ['.choose', '天气与时段'],
     ['#sound', '音效按钮'],
-    ['#hide', '隐藏界面按钮'],
     ['#find', '搜索按钮'],
     ['#atlas', '切换小岛'],
     ['#manage', '管理村民'],
@@ -39,7 +37,10 @@ const visibility = {
 } as const
 const items = Object.values(visibility).flat()
 function switches(group: keyof typeof visibility) {
-  return `<div class="visibility">${visibility[group].map(([id, text]) => `<label class="switch">${text}<input type="checkbox" value="${id}"></label>`).join('')}</div>`
+  const fps = group === 'buttons'
+    ? '<label class="switch">显示 FPS<input type="checkbox" name="stats"></label>'
+    : ''
+  return `<div class="visibility">${visibility[group].map(([id, text]) => `<label class="switch">${text}<input type="checkbox" value="${id}"></label>`).join('')}${fps}</div>`
 }
 const key = 'islet.preferences'
 const defaultTitle = '微观导航主页'
@@ -64,11 +65,14 @@ function defaults(): Prefs {
     uiStyle: 'classic',
     quality: 'high',
     title: defaultTitle,
-    engine: '知意',
+    engine: '百度',
     newTab: true,
-    hidden: ['#suggestions', '#zhiyi'],
+    hidden: ['#suggestions'],
     enabled: [0],
   }
+}
+function currentControls(hidden: unknown[]) {
+  return hidden.filter((id) => id !== '#hide' && id !== '#zhiyi')
 }
 function read() {
   const p = defaults()
@@ -83,7 +87,7 @@ function read() {
     if (saved && Object.hasOwn(engines, saved.engine)) p.engine = saved.engine
     if (typeof saved?.newTab === 'boolean') p.newTab = saved.newTab
     if (Array.isArray(saved?.hidden)) {
-      // Older versions enabled both by omission, even when only the title was saved.
+      saved.hidden = currentControls(saved.hidden)
       p.hidden = saved.searchDefaultsVersion === 2 ? saved.hidden : [...new Set([...saved.hidden, ...p.hidden])]
     }
     if (localStorage.getItem('islet.labels') === 'off') p.hidden.push('#labels')
@@ -119,8 +123,8 @@ export function preferences(
     const hint = document.querySelector('#preferences #suggestionHint')
     if (!hint) return
     hint.textContent = mobileSearch.matches
-      ? '手机端已禁用搜索建议和知意卡片。开关显示桌面端设置。'
-      : '搜索建议在本机保留最近 5 次搜索。网页版输入时，开启搜索建议会向百度请求提示，开启卡片会向知意发送关键词。回车使用所选引擎。'
+      ? '手机端已禁用搜索建议。开关显示桌面端设置。'
+      : '搜索建议在本机保留最近 5 次搜索。网页版输入时，开启搜索建议会向百度请求提示。回车使用所选引擎。'
     for (const [id] of visibility.general) {
       const control = document.querySelector<HTMLInputElement>(`#preferences input[value="${id}"]`)!
       control.disabled = mobileSearch.matches
@@ -250,7 +254,7 @@ export function preferences(
       <option value="balanced">均衡 · 兼顾细节与帧率</option>
       <option value="smooth">流畅 · 优先提高帧率</option>
     </select></span></label>
-    <div class="pref-pair" id="performanceOptions"></div>
+    <div class="select-shell" id="performanceOptions"></div>
    </div>
    <div class="backup" role="tabpanel" id="panel6" aria-labelledby="tab6" hidden>
     <p>备份首页设置、天气和所有小岛的村民与网址。覆盖前自动下载旧备份。合并仅添加不重复的网址。<label class="switch">仅合并书签<input id="merge" type="checkbox" name="merge"></label></p>
@@ -265,6 +269,7 @@ export function preferences(
       target = form.querySelector<HTMLSelectElement>('#target')!,
       quality = form.querySelector<HTMLSelectElement>('#quality')!,
       engine = form.querySelector<HTMLSelectElement>('#engine')!
+    const stats = form.querySelector<HTMLInputElement>('input[name=stats]')!
     const syncZoom = form.querySelector<HTMLInputElement>('input[name=syncZoom]')!
     const styles = form.querySelectorAll<HTMLInputElement>('input[name=uiStyle]')
     const choices = Array.from(form.querySelectorAll<HTMLInputElement>('input[name=island]'))
@@ -272,6 +277,7 @@ export function preferences(
     function fill(p: Prefs) {
       form.querySelector<HTMLInputElement>(`input[name=labelStyle][value=${p.labelStyle}]`)!.checked = true
       styles.forEach((radio) => (radio.checked = radio.value === p.uiStyle))
+      stats.checked = Boolean(studio.stats)
       syncZoom.checked = studio.sharedZoom !== null
       quality.value = p.quality
       title.value = p.title
@@ -298,6 +304,11 @@ export function preferences(
     }
     title.oninput = save
     form.onchange = (e) => {
+      if (e.target === stats) {
+        studio.stats = Number(stats.checked)
+        saveStudio(status)
+        return
+      }
       if (e.target === syncZoom) {
         studio.sharedZoom = syncZoom.checked ? view().zoom : null
         saveStudio(status)
@@ -383,6 +394,8 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
         studio: custom,
         climate: c,
       } = JSON.parse(await selected.text())
+      if (p.engine === '知意') p.engine = defaults().engine
+      if (Array.isArray(p.hidden)) p.hidden = currentControls(p.hidden)
       const layout = custom ? parseStudio(custom) : null
       const skies: readonly string[] = skyIds
       if (

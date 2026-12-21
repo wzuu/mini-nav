@@ -25,7 +25,6 @@ import {
   Ship,
   VolumeX,
   Volume2,
-  EyeOff,
   Search,
   UsersRound,
   Plus,
@@ -140,7 +139,7 @@ export function createUI(options: {
         </div>
       </div>
       ${button('sound', '开启音效', VolumeX)}
-      ${button('hide', '隐藏界面 · H', EyeOff)}
+      <output id="stats" class="glass" aria-live="off"><span>– FPS</span></output>
     </div>
     <nav id="controls" aria-label="岛屿导航" class="glass">
       <button id="find" aria-label="搜索" data-hint="搜索或输入网址">${svg(Search, 21)} <span>搜索</span> <kbd>/</kbd></button>
@@ -317,7 +316,6 @@ export function createUI(options: {
     options.quiet(value)
     main.classList.toggle('return', !value)
   }
-  el('#hide').onclick = () => hide(true)
   function openSearch() {
     if (quiet || modal.open) return
     clear()
@@ -350,33 +348,7 @@ export function createUI(options: {
       coat: pick(palette.filter((c) => c !== hat)),
     }
   }
-  const resetSearch = bindSearch(query, options.open, (label, raw) => {
-    const url = normalize(raw)
-    const data = options.data()
-    if (!url || url.length > 4096) {
-      message('网址无效或过长')
-      return false
-    }
-    if (data.some(p => p.url === url)) {
-      message('当前小岛已有这个网址')
-      return true
-    }
-    if (data.length >= limit) {
-      message('当前小岛村民已满')
-      return false
-    }
-    const resident: Resident = {
-      id: newId(),
-      name: (label.trim() || new URL(url).hostname).slice(0, 48),
-      url,
-      area: pick(Object.keys(areas) as Area[]),
-      ...randomAppearance(),
-    }
-    options.change([...data, resident])
-    if (!options.data().includes(resident)) return false
-    options.tone(810)
-    return true
-  })
+  const resetSearch = bindSearch(query, options.open)
   document.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement && e.key !== 'Escape') return
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || modal.open) return
@@ -518,7 +490,7 @@ export function createUI(options: {
     el('#restore').onclick = () =>
       confirm(
         '恢复默认村民',
-        '当前岛的书签和人物外观将替换为最初的 11 位村民。',
+        '当前岛的书签和人物外观将替换为最初的 10 位村民。',
         '恢复默认',
         () => {
           if (!guard(id, snapshot)) return

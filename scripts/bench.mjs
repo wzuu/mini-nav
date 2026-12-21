@@ -31,9 +31,11 @@ try {
       count,
       await page.evaluate(async () => {
         const start = performance.now()
+        const stats = document.querySelector('#stats')
         let last = start
         const frames = []
-        for (let i = 0; i < 25; i++) {
+        for (let i = 0; i < 25 || last - start < 3200; i++) {
+          window.dispatchEvent(new Event('pointermove'))
           await new Promise(requestAnimationFrame)
           const t = performance.now()
           frames.push(t - last)
@@ -41,8 +43,10 @@ try {
         }
         return {
           readyMs: Math.round(start),
-          fps: Math.round(25000 / (last - start)),
-          p95ms: Math.round(frames.sort((a, b) => a - b)[23]),
+          callbackFps: Math.round((frames.length * 1000) / (last - start)),
+          renderFps: Math.round(1000 / Number(stats.dataset.frameMs)),
+          ...stats.dataset,
+          p95ms: Math.round(frames.sort((a, b) => a - b)[Math.ceil(frames.length * 0.95) - 1]),
           heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576),
         }
       }),

@@ -162,8 +162,7 @@ function select(
   grid.append(l)
 }
 export function performanceOptions(grid: HTMLElement, status: HTMLElement) {
-  for (const k of ['pace', 'stats'] as const)
-    select(status, grid, fields[k][0], fields[k][1], studio[k], (i) => (studio[k] = i))
+  select(status, grid, fields.pace[0], fields.pace[1], studio.pace, (i) => (studio.pace = i))
 }
 
 export function studioPanel(

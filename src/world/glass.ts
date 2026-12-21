@@ -16,7 +16,7 @@ const ids = [
   'searchbar',
   'theme',
   'sound',
-  'hide',
+  'stats',
   'settings',
   'customize',
   'arrival',
@@ -29,13 +29,12 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
   const events = new AbortController()
   const { signal } = events
   const clock = host.id === 'clock'
-  const card = host.matches('#zhiyi article')
   const frostedPanel = host.matches('#arrival,#nextBoat,#tip')
-  const panel = clock || card || frostedPanel
+  const panel = clock || frostedPanel
   const canvas = document.createElement('canvas')
   canvas.className = 'optics'
   canvas.setAttribute('aria-hidden', 'true')
-  if (panel && !card) {
+  if (panel) {
     const pin = () => {
       canvas.style.translate = '0 ' + host.scrollTop + 'px'
     }
@@ -102,7 +101,7 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
       const w = panel ? host.clientWidth : box.width
       const h = panel ? host.clientHeight : box.height
       if (!w || !h) return null
-      const size = panel ? Math.min(h, card ? 56 : 100) : h
+      const size = panel ? Math.min(h, 100) : h
       const pad = panel ? 0 : Math.ceil(size * 0.85)
       const width = w + pad * 2,
         height = h + pad * 2
@@ -184,7 +183,7 @@ function mount(engine: GlassEngine, host: HTMLElement, picture: HTMLCanvasElemen
   }
 }
 
-// Search rows and cards are replaced as the query changes. Keep their event
+// Search rows are replaced as the query changes. Keep their event
 // listeners scoped to each lens and draw only the part of the list in view.
 function bindSearchGlass(engine: GlassEngine, picture: HTMLCanvasElement) {
   const results = document.getElementById('search-results')!
@@ -199,9 +198,7 @@ function bindSearchGlass(engine: GlassEngine, picture: HTMLCanvasElement) {
         }
       }
       if (!clip.height) return
-      const hosts = results.querySelectorAll<HTMLElement>(
-        '#suggestions button, #zhiyi article, #zhiyi button',
-      )
+      const hosts = results.querySelectorAll<HTMLElement>('#suggestions button')
       for (const host of hosts) {
         const rect = host.getBoundingClientRect()
         const visible = rect.height > 0 && rect.top < clip.bottom && rect.bottom > clip.top
@@ -232,11 +229,15 @@ export function createGlass(scene: HTMLCanvasElement) {
       capture(quality: Quality) {
         if (ui.hidden) return
         const now = performance.now()
-        if (now - last < (studio.pace === 2 ? 125 : quality === 'high' || quality === 'fine' ? 30 : 60))
+        if (now - last < (studio.pace === 2 ? 125 : quality === 'fine' ? 33 : quality === 'high' ? 45 : 66))
           return
         last = now
         // Copy before the WebGL drawing buffer is discarded. All lenses share this frame.
-        const ratio = Math.min(1, innerWidth / scene.width)
+        const ratio = Math.min(
+          1,
+          innerWidth / scene.width,
+          Math.sqrt((quality === 'fine' ? 1800000 : 980000) / (scene.width * scene.height)),
+        )
         const w = Math.round(scene.width * ratio),
           h = Math.round(scene.height * ratio)
         if (picture.width !== w || picture.height !== h) {
