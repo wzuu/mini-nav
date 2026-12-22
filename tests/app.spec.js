@@ -144,6 +144,9 @@ test('merge, reject invalid IDs and preserve settings', async ({ page: p }) => {
   await p.click('#backup')
   const fs = await import('node:fs/promises')
   const backup = JSON.parse(await fs.readFile(await (await dl).path(), 'utf8'))
+  expect(backup.people).toHaveLength(13)
+  backup.people.length = 6
+  backup.studio.layouts.length = 6
   backup.prefs.engine='知意'
   backup.prefs.hidden.push('#zhiyi','#hide')
   const send = () =>
@@ -457,7 +460,7 @@ test('settings categories and performance persistence', async ({ page: p }) => {
   await p.click('#settings')
   const tab = (name) => p.getByRole('tab', { name, exact: true }).click()
   const active = p.getByRole('tabpanel')
-  for (const [name, count] of [['常规', 1], ['小岛', 7], ['显示', 3], ['按钮', 7], ['提示', 3]]) {
+  for (const [name, count] of [['常规', 1], ['小岛', 14], ['显示', 3], ['按钮', 8], ['提示', 3]]) {
     await tab(name)
     await expect(active.getByRole('checkbox')).toHaveCount(count)
     expect(await p.locator('#modal').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
@@ -518,4 +521,46 @@ test('fine quality rebuilds models and persists across reloads', async ({ page }
   expect(await triangles()).toBe(fine)
   await page.selectOption('#quality', 'high')
   expect(await triangles()).toBe(high)
+})
+
+test('photography captures a new island without the UI', async ({ page }) => {
+  test.setTimeout(150000)
+  await page.setViewportSize({ width: 640, height: 440 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    localStorage.setItem('islet.preferences', JSON.stringify({ enabled: [0, 6, 12], quality: 'smooth' }))
+    localStorage.setItem('islet.island', '6')
+  })
+  await page.goto(pathToFileURL(resolve('output/微观导航主页.html')).href)
+  await expect(page.locator('#loading')).toHaveCount(0)
+  await expect(page.locator('#atlas')).toHaveAttribute('data-number', '7')
+  await page.click('#photo')
+  await expect(page.locator('#ui')).toBeHidden()
+  await page.mouse.move(280, 160)
+  await page.mouse.down()
+  await page.mouse.move(410, 190)
+  await page.mouse.up()
+  await page.click('#plus')
+  const png = page.waitForEvent('download')
+  await page.click('#wallpaper')
+  const fs = await import('node:fs/promises')
+  const image = await png
+  expect(image.suggestedFilename()).toMatch(/^赛博都市-.*\.png$/)
+  const bytes = await fs.readFile(await image.path())
+  expect(bytes.readUInt32BE(16)).toBe(1920)
+  expect(bytes.readUInt32BE(20)).toBe(1320)
+  expect(bytes.length).toBeGreaterThan(50000)
+  await page.check('#orbitCamera')
+  await page.click('#record')
+  await expect(page.locator('#photography output')).toHaveText(/录制中.*[1-9]\d* 秒/)
+  const video = page.waitForEvent('download')
+  await page.click('#record')
+  const clip = await video
+  expect(clip.suggestedFilename()).toMatch(/\.(webm|mp4)$/)
+  expect((await fs.stat(await clip.path())).size).toBeGreaterThan(1000)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#ui')).toBeVisible()
+  await page.click('#atlas')
+  await page.click('[data-island="12"]')
+  await expect(page.locator('#atlas')).toHaveAttribute('data-number', '13')
 })

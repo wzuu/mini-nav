@@ -1,3 +1,4 @@
+import { newIslands } from './islands/newIslands'
 import { sakura } from './islands/sakura'
 import { tropical } from './islands/tropical'
 import { snow } from './islands/snow'
@@ -49,8 +50,9 @@ function createKit(id: number, layout: Layout) {
     shadeSpots.push([x, z, scale > 1.3 ? 0.48 * scale : 1.41 * scale])
   }
   const whitePure = '#ffffff'
-  function movable(m: Model, step: (o: T.Mesh, t: number) => void) {
-    const o = m.mesh()
+  function movable(m: Model, step: (o: T.Mesh, t: number) => void, glowing = false) {
+    const o = glowing ? m.mesh(new T.MeshBasicMaterial({ vertexColors: true })) : m.mesh()
+    o.userData.dynamic = true
     group.add(o)
     motion.push((t) => step(o, t))
   }
@@ -152,6 +154,13 @@ function createKit(id: number, layout: Layout) {
       [ice, '#b3d5eb', '#478681'],
       ['#b28b40', '#517e4a', '#c7aa56'],
       ['#6953b5', '#308e96', '#ae65bc'],
+      ['#524a87', '#716ab3', '#354471'],
+      ['#419763', '#678641', '#96bc65'],
+      ['#8d6738', '#768540', '#a59856'],
+      ['#70dcb7', '#70c991', '#609cb1'],
+      ['#4aaf53', '#247a55', '#80c241'],
+      ['#867797', '#59617a', '#aba7b3'],
+      ['#60d5b5', '#168e93', '#4393b4'],
     ][id]
     for (let j = 0; j < 1150; j++) {
       const baseX = 17 * r() - 8.5,
@@ -220,7 +229,7 @@ function createKit(id: number, layout: Layout) {
 }
 
 export type IslandKit = ReturnType<typeof createKit>
-const builders = [sakura, tropical, snow, desert, moon]
+const builders = [sakura, tropical, snow, desert, moon, ...newIslands]
 export function destination(id: number, layout: Layout) {
   const kit = createKit(id, layout)
   builders[id - 1](kit)

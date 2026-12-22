@@ -129,8 +129,36 @@ export function isPath(x: number, z: number, pad = 0, paths = curves) {
 export { routes }
 function paint(id: number, layout: Layout) {
   const curves = routes(layout)
-  const groundColors = ['#a1bd50', '#79b75b', '#f4cd81', '#eaf7ff', '#e59c5b', '#6888b5']
-  const laneColors = ['#f3ca79', '#edc99f', '#ffe4aa', '#b7dafa', '#ffc777', '#b5a4ce']
+  const groundColors = [
+    '#a1bd50',
+    '#79b75b',
+    '#f4cd81',
+    '#eaf7ff',
+    '#e59c5b',
+    '#6888b5',
+    '#414369',
+    '#92b771',
+    '#b57949',
+    '#95dcbe',
+    '#50965a',
+    '#9392a4',
+    '#459da3',
+  ]
+  const laneColors = [
+    '#f3ca79',
+    '#edc99f',
+    '#ffe4aa',
+    '#b7dafa',
+    '#ffc777',
+    '#b5a4ce',
+    '#807cb7',
+    '#c0c2ad',
+    '#dfb67a',
+    '#ffe9bd',
+    '#d9ac62',
+    '#cccadd',
+    '#9bdbce',
+  ]
   const base = groundColors[id]
   const r = random(1273)
   const canvas = document.createElement('canvas'),
@@ -211,7 +239,7 @@ function paint(id: number, layout: Layout) {
       spot(x, z, kind === 'mill' ? 1.96 : 2.53, '#754321')
     }
   for (const [x, z, rad] of shadeSpots)
-    spot(x, z, rad, ['#4a552b', '#49572b', '#bd783c', '#96afce', '#b55226', '#384183'][id])
+    spot(x, z, rad, ['#4a552b', '#49572b', '#bd783c', '#96afce', '#b55226', '#384183'][id % 6])
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
@@ -365,7 +393,7 @@ export function makeGround(id = 0, layout = islandLayout(id)) {
 
   const rocks = b.mesh()
   ;(rocks.material as T.MeshStandardMaterial).color.set(
-    ['#ffffff', '#d6e0e9', '#ffdeac', '#bfdffa', '#ffad75', '#b9acff'][id],
+    ['#ffffff', '#d6e0e9', '#ffdeac', '#bfdffa', '#ffad75', '#b9acff'][id % 6],
   )
   g.add(frosted(rocks, 0.65))
   if (id || layout.shape[1] !== 1) {

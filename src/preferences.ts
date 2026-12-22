@@ -1,6 +1,14 @@
 import { skyIds } from './skies'
 import { bindTabs, enhancePanel } from './widget-host'
-import { saveStudio, studio, performanceOptions, studioPanel, studioKey, parseStudio, resetStudio } from './studio'
+import {
+  saveStudio,
+  studio,
+  performanceOptions,
+  studioPanel,
+  studioKey,
+  parseStudio,
+  resetStudio,
+} from './studio'
 import { mergePeople, allPeople, download, writeAll } from './storage'
 import { type Resident, peopleKey, readPeople, validPeople } from './bookmarks'
 import { lastIsland, islands } from './islands'
@@ -25,6 +33,7 @@ const visibility = {
     ['.choose', '天气与时段'],
     ['#sound', '音效按钮'],
     ['#find', '搜索按钮'],
+    ['#photo', '摄影模式'],
     ['#atlas', '切换小岛'],
     ['#manage', '管理村民'],
     ['#add', '新增村民'],
@@ -37,9 +46,8 @@ const visibility = {
 } as const
 const items = Object.values(visibility).flat()
 function switches(group: keyof typeof visibility) {
-  const fps = group === 'buttons'
-    ? '<label class="switch">显示 FPS<input type="checkbox" name="stats"></label>'
-    : ''
+  const fps =
+    group === 'buttons' ? '<label class="switch">显示 FPS<input type="checkbox" name="stats"></label>' : ''
   return `<div class="visibility">${visibility[group].map(([id, text]) => `<label class="switch">${text}<input type="checkbox" value="${id}"></label>`).join('')}${fps}</div>`
 }
 const key = 'islet.preferences'
@@ -88,7 +96,8 @@ function read() {
     if (typeof saved?.newTab === 'boolean') p.newTab = saved.newTab
     if (Array.isArray(saved?.hidden)) {
       saved.hidden = currentControls(saved.hidden)
-      p.hidden = saved.searchDefaultsVersion === 2 ? saved.hidden : [...new Set([...saved.hidden, ...p.hidden])]
+      p.hidden =
+        saved.searchDefaultsVersion === 2 ? saved.hidden : [...new Set([...saved.hidden, ...p.hidden])]
     }
     if (localStorage.getItem('islet.labels') === 'off') p.hidden.push('#labels')
   } catch {}
@@ -155,6 +164,7 @@ export function preferences(
           : '微缩海岛，左右拖动或按小岛编号切岛，按住 Shift 拖动旋转，滚轮缩放，点击村民访问网站，按住村民拖动后松手甩出',
       )
     const rest =
+      prefs.hidden.includes('#photo') &&
       (single || prefs.hidden.includes('#atlas')) &&
       prefs.hidden.includes('#manage') &&
       prefs.hidden.includes('#add')
@@ -344,7 +354,11 @@ export function preferences(
         localStorage.setItem('islet.labels', main.dataset.labels!)
         localStorage.setItem(
           key,
-          JSON.stringify({ ...prefs, searchDefaultsVersion: 2, hidden: prefs.hidden.filter((v) => v !== '#labels') }),
+          JSON.stringify({
+            ...prefs,
+            searchDefaultsVersion: 2,
+            hidden: prefs.hidden.filter((v) => v !== '#labels'),
+          }),
         )
         status.textContent = '已自动保存'
       } catch {
@@ -418,7 +432,7 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
             Number.isInteger(v) && v >= 0 && v < islands.length && (!i || v > p.enabled[i - 1]),
         ) ||
         !Array.isArray(people) ||
-        people.length !== islands.length ||
+        ![6, islands.length].includes(people.length) ||
         !people.every(validPeople) ||
         people.some((ps: Resident[]) => ps.length > 100) ||
         (c !== null &&
@@ -473,7 +487,7 @@ function bindBackup(form: HTMLFormElement, status: HTMLElement) {
         ['islet.theme', null],
       ])
       if (layout) changes.set(studioKey, JSON.stringify(layout))
-      islands.forEach((_, i) => changes.set(peopleKey(i), JSON.stringify(people[i])))
+      people.forEach((list: Resident[], i: number) => changes.set(peopleKey(i), JSON.stringify(list)))
       try {
         writeAll(changes)
       } catch {

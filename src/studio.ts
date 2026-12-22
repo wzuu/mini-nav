@@ -25,11 +25,11 @@ function defaults() {
   return {
     ...(Object.fromEntries(Object.keys(fields).map((k) => [k, 0])) as Record<keyof typeof fields, number>),
     sharedZoom: null as number | null,
-    layouts: originals.map((name) => ({
+    layouts: originals.map((name, i) => ({
       name,
       objects: [] as Decoration[],
-      sky: 0,
-      period: 0,
+      sky: i === 6 ? skyIds.indexOf('rain') + 1 : 0,
+      period: i === 6 || i === 11 ? 4 : i === 10 ? 3 : 0,
       sea: '',
       yaw: 0,
       pitch: 0.595,
@@ -43,6 +43,8 @@ type Studio = ReturnType<typeof defaults>
 export const studioKey = 'islet.studio'
 export function parseStudio(data: Studio) {
   const value = defaults()
+  if (Array.isArray(data?.layouts) && data.layouts.length === 6)
+    data = { ...data, layouts: [...data.layouts, ...value.layouts.slice(6)] }
   if (!data || !Array.isArray(data.layouts) || data.layouts.length !== islands.length)
     throw Error('主题格式无效')
   for (const k of Object.keys(fields) as (keyof typeof fields)[]) {
@@ -295,7 +297,7 @@ export function studioPanel(
         if (d.format !== 'islet-style-1') throw Error()
         const next = parseStudio(d.studio)
         next.audio = studio.audio
-        if (confirm('应用六岛布局与界面主题并刷新？书签保持不变。')) {
+        if (confirm('应用全部小岛布局与界面主题并刷新？书签保持不变。')) {
           localStorage.setItem(studioKey, JSON.stringify(next))
           location.reload()
         }

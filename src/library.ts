@@ -275,7 +275,7 @@ function importHTML(dialog: Dialog, current: number, refresh: () => void, back: 
         if (
           data.format !== 'islet-selection' ||
           !Array.isArray(data.people) ||
-          data.people.length !== islands.length ||
+          ![6, islands.length].includes(data.people.length) ||
           !data.people.every(validPeople)
         )
           throw Error('名册文件无效')

@@ -3,15 +3,17 @@ import { studio } from './studio'
 import { bindSearch } from './search'
 import { tools } from './library'
 import { islands } from './islands'
-import {
-  setLabels,
-  adjacentIsland,
-  enabledIslands,
-  preferences,
-  type Quality,
-} from './preferences'
+import { setLabels, adjacentIsland, enabledIslands, preferences, type Quality } from './preferences'
 import {
   createElement,
+  Building2,
+  Sailboat,
+  Cog,
+  Cloud,
+  Trees,
+  Rocket,
+  Fish,
+  Camera,
   Settings,
   Palette,
   BookUser,
@@ -128,7 +130,21 @@ export function createUI(options: {
     const [field, mill, bakery] = islands[options.current()].areas
     return { ...areas, field, mill, bakery }
   }
-  const symbols = [Wheat, Flower2, TreePalm, MountainSnow, Landmark, Telescope]
+  const symbols = [
+    Wheat,
+    Flower2,
+    TreePalm,
+    MountainSnow,
+    Landmark,
+    Telescope,
+    Building2,
+    Sailboat,
+    Cog,
+    Cloud,
+    Trees,
+    Rocket,
+    Fish,
+  ]
   const main = el('#ui')
   main.innerHTML = `
     <div id="labels"></div><div id="clock"><time></time><span id="date"></span></div>
@@ -150,6 +166,7 @@ export function createUI(options: {
       <div>${islands.map(({ name, color, tint }, i) => `<button data-island="${i}" style="--ink:${color};--paper:${tint}"><span>${svg(symbols[i], 20)}</span>${name}<small>${i + 1}</small></button>`).join('')}</div>
       <p>左右拖动切岛 · 点击小船前往下一岛</p>
       </div>
+      ${button('photo', '摄影模式', Camera, 21)}
       ${button('manage', '管理村民', UsersRound, 22)}
       ${button('add', '新增村民', Plus, 24)}
     </nav>
@@ -307,13 +324,13 @@ export function createUI(options: {
     sound.setAttribute('aria-label', sound.dataset.hint)
     options.tone()
   }
-  function hide(value: boolean) {
+  function hide(value: boolean, keepPeople = false) {
     clear()
     if (modal.open) modal.close()
     quiet = value
     idleSearch()
     main.hidden = quiet
-    options.quiet(value)
+    if (!keepPeople) options.quiet(value)
     main.classList.toggle('return', !value)
   }
   function openSearch() {
@@ -360,7 +377,7 @@ export function createUI(options: {
       return
     }
     if ((!search.hidden && !search.classList.contains('idle')) || e.repeat) return
-    if (/^[1-6]$/.test(e.key)) {
+    if (/^[1-9]$/.test(e.key)) {
       clear()
       options.travel(Number(e.key) - 1)
       return
@@ -744,6 +761,7 @@ export function createUI(options: {
     mark,
     blocked: () =>
       !routes.hidden || modal.open || (!search.hidden && !search.classList.contains('idle')) || !list.hidden,
+    hide,
     quiet: () => quiet,
     restore: () => hide(false),
     clear,

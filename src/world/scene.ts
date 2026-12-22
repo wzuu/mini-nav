@@ -163,6 +163,13 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     [1.19, 0.942, 1.069],
     [0.97, 1, 0.91],
     [1.4, 0.797, 1.14],
+    [0.4, 0.32, 0.88],
+    [0.72, 1, 0.76],
+    [1.25, 0.78, 0.6],
+    [1.5, 1.23, 1.12],
+    [0.5, 0.8, 0.62],
+    [0.16, 0.11, 0.32],
+    [0.26, 0.62, 1.13],
   ].map((c) => new T.Vector3().fromArray(c))
   const raycaster = new T.Raycaster()
   function boatAt(x: number, y: number) {
@@ -290,6 +297,18 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
   })
   const channels = Object.keys(targets) as (keyof typeof targets)[]
   const view = { yaw: 0, pitch: 0.595, zoom: 1 }
+  const shot = {
+    enabled: false,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    pitch: 0.595,
+    zoom: 1,
+    speed: 1,
+    orbit: false,
+    copy: undefined as (() => void) | undefined,
+  }
+  const target = v(0, 0, 0)
   const look = v(0, 0.92, 0)
   let basePitch = 0.595,
     baseZoom = 1
@@ -366,7 +385,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
   function frame(now: number, force = false) {
     if (document.hidden) return
     const fps =
-      other !== active || now - last < 1500 || studio.pace === 1
+      shot.enabled || other !== active || now - last < 1500 || studio.pace === 1
         ? 60
         : studio.pace === 2
           ? 8
@@ -380,8 +399,10 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     else slow = fast = 0
     consecutive = interactive
     renderer.info.reset()
-    if (!studio.animate) anim += Math.min(0.16, (now - prev) / 1000)
-    const dt = Math.max(0, Math.min(0.16, (now - prev) / 1000))
+    const elapsed = Math.max(0, Math.min(0.16, (now - prev) / 1000))
+    const dt = elapsed * shot.speed
+    if (!studio.animate || shot.copy) anim += dt
+    if (shot.orbit) shot.yaw += dt * 0.09
     prev = now
     time += dt
     const { snow, evening } = sunMix
@@ -414,19 +435,21 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     sun.position.x += 20 * d
     sun.position.y -= 4 * d
     bounce.intensity *= 1 - 0.85 * n
-    const pitch = view.pitch - 0.595 + basePitch,
-      yaw = view.yaw + (studio.orbit ? 0.26 * Math.sin(anim * 0.09) : 0)
+    target.copy(look)
+    if (shot.enabled) target.set(shot.x, look.y, shot.z)
+    const pitch = shot.enabled ? shot.pitch : view.pitch - 0.595 + basePitch,
+      yaw = shot.enabled ? shot.yaw : view.yaw + (studio.orbit ? 0.26 * Math.sin(anim * 0.09) : 0)
     const extra = Math.max(0, pitch - basePitch)
     baseZoom = 1 - extra * 0.824
     camera.position
-      .copy(look)
+      .copy(target)
       .add(
         direction
           .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
           .multiplyScalar(44),
       )
-    camera.lookAt(look)
-    camera.zoom = T.MathUtils.damp(camera.zoom, view.zoom * baseZoom, 9, dt)
+    camera.lookAt(target)
+    camera.zoom = shot.enabled ? shot.zoom : T.MathUtils.damp(camera.zoom, view.zoom * baseZoom, 9, dt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     sail(anim, dt, s, yaw)
@@ -447,6 +470,7 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
       nextShadow = time + profiles[quality].interval
     }
     render(scene, quality, (goal === 1 ? other : active).people.tossed)
+    shot.copy?.()
     submitted += performance.now() - started
     calls += renderer.info.render.calls
     triangles += renderer.info.render.triangles
@@ -474,6 +498,21 @@ export function createWorld(canvas: HTMLCanvasElement, initial: number, initialQ
     view,
     camera,
     renderer,
+    shot,
+    wallpaper(longEdge: number) {
+      const image = document.createElement('canvas')
+      const ratio = longEdge / Math.max(innerWidth, innerHeight)
+      image.width = Math.round(innerWidth * ratio)
+      image.height = Math.round(innerHeight * ratio)
+      try {
+        renderer.setDrawingBufferSize(image.width, image.height, 1)
+        frame(performance.now(), true)
+        image.getContext('2d')!.drawImage(canvas, 0, 0)
+        return image
+      } finally {
+        resize()
+      }
+    },
     renderIsland: () => frame(performance.now(), true),
     get people() {
       return goal === 1 ? other.people : active.people

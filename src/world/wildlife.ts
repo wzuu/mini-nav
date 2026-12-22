@@ -7,7 +7,7 @@ export function wildlife(root: T.Group, id: number, layout: Layout) {
   const flock = Array.from({ length: 6 }, (_, i) => {
     const parts = new Batch(),
       wings = new Batch()
-    const body = ['#422630', '#ff6438', '#df4531', '#fff8ea', '#ffce80', '#fff599'][id]
+    const body = ['#422630', '#ff6438', '#df4531', '#fff8ea', '#ffce80', '#fff599'][id % 6]
     parts.put('blob', body, 0, 0, 0, 0.085, 0.07, 0.158)
     for (const s of [-1, 1]) {
       parts.put('detail', '#372331', s * 0.042, 0.036, 0.119, 0.018, 0.018, 0.018)

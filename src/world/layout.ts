@@ -48,15 +48,15 @@ const trails: Point[][] = [
 export function islandLayout(id: number, axis = 1, road = 0) {
   const [offset, width, taper] = contours[id]
   return {
-    trail: trails[id],
+    trail: trails[id % trails.length],
     shape: [offset, width * axis, taper],
     route([x, z]: Point): Point {
-      const k = (bends[id] + road) * Math.max(0, Math.min(1, 4.7 - z))
+      const k = (bends[id % bends.length] + road) * Math.max(0, Math.min(1, 4.7 - z))
       return [x + k * Math.sin(z * 1.6 + id), z + k * 0.48 * Math.sin(x * 1.3 + id)]
     },
     elevation(x: number, z: number) {
       const back = Math.min(1, Math.max(0, (-z + 0.6) / 2.6))
-      return relief[id] * back * (0.5 + 0.5 * Math.cos(x * 0.7 + id))
+      return relief[id % relief.length] * back * (0.5 + 0.5 * Math.cos(x * 0.7 + id))
     },
   }
 }

@@ -41,5 +41,6 @@ export const jobs = {
 }
 export type Role = keyof typeof jobs
 export function islandRoles(id: number) {
+  if (id >= 6) id = [5, 1, 4, 3, 1, 5, 2][id - 6]
   return (Object.keys(jobs) as Role[]).filter(role => jobs[role].island === id)
 }

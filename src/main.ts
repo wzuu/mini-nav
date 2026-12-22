@@ -1,3 +1,4 @@
+import { photography } from './photo'
 import { studio } from './studio'
 import { ambience } from './ambient'
 import { archive, remember } from './storage'
@@ -20,7 +21,7 @@ const webgl = canvas.getContext('webgl2', {
   powerPreference: 'high-performance',
 })
 if (webgl && island === 0 && currentQuality() !== 'fine') {
-  await Promise.race([prepareModels(),new Promise(resolve=>setTimeout(resolve,750))])
+  await Promise.race([prepareModels(), new Promise((resolve) => setTimeout(resolve, 750))])
 }
 if (!webgl) document.documentElement.dataset.webgl = 'off'
 // If hardware acceleration is unavailable the bookmarks and search still work.
@@ -201,6 +202,13 @@ const ui = createUI({
   open,
   unhover: () => highlight(),
 })
+if ('renderIsland' in world)
+  photography(
+    world,
+    (on) => ui.hide(on, true),
+    () => island,
+  )
+else el('#photo').hidden = true
 if (!webgl) {
   el('#ui').insertAdjacentHTML(
     'beforeend',
