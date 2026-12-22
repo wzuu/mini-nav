@@ -48,7 +48,7 @@ export function createLens(renderer: T.WebGLRenderer, camera: T.OrthographicCame
   let glass: ReturnType<typeof createGlass> | undefined,
     pending = false
   function updateGlass(quality: Quality) {
-    if (!glass && !pending && document.documentElement.dataset.uiStyle === 'liquid' && quality !== 'smooth') {
+    if (!glass && !pending && document.documentElement.dataset.uiStyle === 'liquid') {
       pending = true
       void import('./glass')
         .then((module) => (glass = module.createGlass(renderer.domElement)))

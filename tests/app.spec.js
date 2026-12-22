@@ -281,6 +281,7 @@ test('liquid form controls persist changes', async ({ page: p }) => {
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.goto('/')
   await expect(p.locator('#loading')).toHaveCount(0)
+  await expect(p.locator('#sound[data-lens] > canvas.optics')).toBeVisible()
   await p.click('#settings')
   await p.getByRole('combobox', { name: '链接打开方式' }).click()
   await p.getByRole('option', { name: '当前标签页' }).click()

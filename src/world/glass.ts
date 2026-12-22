@@ -229,15 +229,12 @@ export function createGlass(scene: HTMLCanvasElement) {
       capture(quality: Quality) {
         if (ui.hidden) return
         const now = performance.now()
-        if (now - last < (studio.pace === 2 ? 125 : quality === 'fine' ? 33 : quality === 'high' ? 45 : 66))
-          return
+        // Quality controls the capture budget, never the user's choice of glass.
+        const interval = quality === 'smooth' ? 90 : quality === 'balanced' ? 60 : 30
+        if (now - last < (studio.pace === 2 ? 125 : interval)) return
         last = now
         // Copy before the WebGL drawing buffer is discarded. All lenses share this frame.
-        const ratio = Math.min(
-          1,
-          innerWidth / scene.width,
-          Math.sqrt((quality === 'fine' ? 1800000 : 980000) / (scene.width * scene.height)),
-        )
+        const ratio = Math.min(1, innerWidth / scene.width)
         const w = Math.round(scene.width * ratio),
           h = Math.round(scene.height * ratio)
         if (picture.width !== w || picture.height !== h) {
@@ -259,7 +256,7 @@ export function createGlass(scene: HTMLCanvasElement) {
     }
   }
   return (quality: Quality) => {
-    if (document.documentElement.dataset.uiStyle !== 'liquid' || quality === 'smooth') {
+    if (document.documentElement.dataset.uiStyle !== 'liquid') {
       session?.dispose()
       session = undefined
       return
